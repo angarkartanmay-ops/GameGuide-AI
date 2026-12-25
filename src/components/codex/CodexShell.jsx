@@ -11,6 +11,7 @@ import InstallButton from '../InstallButton';
 import NavLink from '../NavLink';
 import CodexBackdrop from './CodexBackdrop';
 import ContextPill from './ContextPill';
+import GamePanel from './GamePanel';
 import StealthSweep from './StealthSweep';
 import useGameAmbience from '../../hooks/useGameAmbience';
 import usePageMeta from '../../site/usePageMeta';
@@ -27,7 +28,7 @@ export default function CodexShell({
   user, chat, theme, onThemeChange, onHome, navigate, showLoader, exitingLoader,
 }) {
   const {
-    messages, isLoading, sendMessage, cancelRequest, redditActive, wikiActive, webActive,
+    messages, isLoading, sendMessage, cancelRequest, retryAnswer, intel,
     priceActive, priceData, dismissPrice, SLASH_COMMANDS, stealthMode, stealthFx, streamStage,
     commandPending,
   } = chat;
@@ -36,12 +37,13 @@ export default function CodexShell({
 
   const ambience = useGameAmbience({ messages, streamStage, isLoading, stealthMode });
   const spoiler = latestSpoilerMeta(messages);
-  const intel = { wiki: wikiActive, community: redditActive, web: webActive };
 
   // Stable across renders so memoised messages don't re-render per token.
   const sendRef = useRef(sendMessage);
-  useLayoutEffect(() => { sendRef.current = sendMessage; });
+  const retryRef = useRef(retryAnswer);
+  useLayoutEffect(() => { sendRef.current = sendMessage; retryRef.current = retryAnswer; });
   const ask = useCallback((q) => sendRef.current(q, []), []);
+  const retry = useCallback((id) => retryRef.current(id), []);
   const draft = useCallback((t) => inputRef.current?.setDraft(t), []);
   const attach = useCallback(() => inputRef.current?.openFilePicker(), []);
 
@@ -66,10 +68,12 @@ export default function CodexShell({
     inputRef.current?.focus();
   }, [showLoader]);
 
+  // The panel belongs to a conversation about a game; Stealth keeps none.
+  const panel = !!ambience.name && !stealthMode && messages.length > 0;
   const style = ambience.accent ? { '--codex-accent': ambience.accent } : undefined;
 
   return (
-    <div className={`codex${stealthMode ? ' is-stealth' : ''}${ambience.hero ? ' has-art' : ''}`} style={style}>
+    <div className={`codex${stealthMode ? ' is-stealth' : ''}${ambience.hero ? ' has-art' : ''}${panel ? ' has-panel' : ''}`} style={style}>
       {showLoader && <LoadingScreen isExiting={exitingLoader} />}
       <CodexBackdrop src={stealthMode ? null : ambience.hero} />
       {stealthFx && <StealthSweep key={stealthFx.id} dir={stealthFx.dir} />}
@@ -83,10 +87,6 @@ export default function CodexShell({
           stealth={stealthMode}
           game={ambience.name}
           spoiler={spoiler}
-          wiki={wikiActive}
-          community={redditActive}
-          web={webActive}
-          price={priceActive}
         />
         <div className="cx-top__end">
           <ThemeSelector currentTheme={theme} onThemeChange={onThemeChange} />
@@ -108,12 +108,15 @@ export default function CodexShell({
         </div>
       )}
 
+      <div className="cx-body">
+      <div className="cx-center">
       <main className="cx-main">
         <ChatContainer
           messages={messages}
           isLoading={isLoading}
           streamStage={streamStage}
           onFollowUpClick={ask}
+          onRetry={retry}
           gameName={ambience.name}
           intel={intel}
           onAsk={ask}
@@ -147,6 +150,11 @@ export default function CodexShell({
           <FeedbackButton sessionId={user?.id || null} inline />
           <span>© 2026 GameGuide-AI</span>
         </nav>
+      </div>
+      </div>
+      {panel && (
+        <GamePanel game={ambience.name} cover={ambience.cover} spoiler={spoiler} onAsk={ask} onDraft={draft} disabled={isLoading} />
+      )}
       </div>
     </div>
   );

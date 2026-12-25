@@ -6,6 +6,7 @@
 // Google CSE and Serper are the most reliable for current gaming data.
 // SearXNG is a free fallback. DuckDuckGo Lite is last resort.
 
+import { settleWithGrace } from './liveFeed.ts';
 import { normalizeHitDate } from './freshness.ts';
 
 /**
@@ -90,7 +91,10 @@ export function getSearchBackendHealth(): Record<string, BackendStatus> {
   return Object.fromEntries(backendHealth);
 }
 
-function classify(status: number): BackendCode {
+function classify(status: number, detail = ''): BackendCode {
+  // Google answers a bad key with 400, not 401, so /health called it a vendor
+  // fault when it was ours to fix.
+  if (status === 400 && /api key/i.test(detail)) return 'auth_failed';
   if (status === 401 || status === 403) return 'auth_failed';
   if (status === 429) return 'rate_limited';
   return 'upstream_error';
@@ -154,7 +158,11 @@ export async function googleCSESearch(query: string, limit = 6, timeoutMs = 5000
     const res = await fetchTimeout(url, {
       headers: { 'Accept': 'application/json' },
     }, timeoutMs);
-    if (!res.ok) { noteBackend('google-cse', false, classify(res.status), res.status, await failDetail(res)); return []; }
+    if (!res.ok) {
+      const detail = await failDetail(res);
+      noteBackend('google-cse', false, classify(res.status, detail), res.status, detail);
+      return [];
+    }
     const data = await res.json();
     const items = data?.items || [];
     return items.slice(0, limit).map((r: any) => ({
@@ -394,6 +402,8 @@ export async function braveSearch(query: string, limit = 6, timeoutMs = 4500, re
 // recycled and may run in parallel); it is a guard rail, not an accountant.
 // Set SEARCH_PAID_DAILY_CAP=0 to disable the cap, e.g. on a paid plan.
 const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
+const ENOUGH_HITS = 4;
+const SEARCH_GRACE_MS = 250;
 const searchCache = new Map<string, { ts: number; hits: Promise<SearchHit[]> }>();
 let paidDay = '';
 let paidCount = 0;
@@ -446,29 +456,39 @@ async function runWebSearch(query: string, limit: number, recent: boolean): Prom
   const usePaid = !paidConfigured() || takePaidSlot();
   if (!usePaid) console.warn(`[WEB-SEARCH] paid search daily cap (${paidCap()}) reached; using free backends only until tomorrow`);
   const none = Promise.resolve([] as SearchHit[]);
-  const [gcse, serp, brv, sx, ddg] = await Promise.allSettled([
+  const jobs = [
     usePaid ? googleCSESearch(query, limit, undefined, recent) : none,
     usePaid ? serperSearch(query, limit, undefined, recent) : none,
     usePaid ? braveSearch(query, limit, undefined, recent) : none,
     searxngSearch(query, limit, undefined, recent),
     duckduckgoSearch(query, limit, undefined, recent),
-  ]);
+  ];
+  // A backend that hasn't answered by the time we stop counts as empty.
+  const landed: SearchHit[][] = jobs.map(() => []);
+  const tracked = jobs.map((p, i) => p.then(h => { landed[i] = h; return h; }, () => [] as SearchHit[]));
+  // One good paid result set is enough to answer from. The free scrapers
+  // mostly return nothing from a server IP and take their full 2.5 s to do it.
+  const enough = new Promise<void>(resolve => {
+    for (const p of tracked.slice(0, 3)) p.then(h => { if (h.length >= ENOUGH_HITS) resolve(); });
+  });
+  await settleWithGrace(Promise.all(tracked), enough, SEARCH_GRACE_MS, 6000);
+  const [gcse, serp, brv, sx, ddg] = landed;
 
   // Priority order: Google CSE > Serper > Brave > SearXNG > DDG
   const all: SearchHit[] = [];
-  if (gcse.status === 'fulfilled') all.push(...gcse.value);
-  if (serp.status === 'fulfilled') all.push(...serp.value);
-  if (brv.status === 'fulfilled') all.push(...brv.value);
-  if (sx.status === 'fulfilled') all.push(...sx.value);
-  if (ddg.status === 'fulfilled') all.push(...ddg.value);
+  all.push(...gcse);
+  all.push(...serp);
+  all.push(...brv);
+  all.push(...sx);
+  all.push(...ddg);
 
   // Log which sources responded
   const counts = {
-    gcse: gcse.status === 'fulfilled' ? gcse.value.length : 0,
-    serper: serp.status === 'fulfilled' ? serp.value.length : 0,
-    brave: brv.status === 'fulfilled' ? brv.value.length : 0,
-    searxng: sx.status === 'fulfilled' ? sx.value.length : 0,
-    ddg: ddg.status === 'fulfilled' ? ddg.value.length : 0,
+    gcse: gcse.length,
+    serper: serp.length,
+    brave: brv.length,
+    searxng: sx.length,
+    ddg: ddg.length,
   };
   console.log(`[WEB-SEARCH] Results: gcse=${counts.gcse} serper=${counts.serper} brave=${counts.brave} searxng=${counts.searxng} ddg=${counts.ddg} total=${all.length}`);
   for (const [n, c] of [['google-cse', counts.gcse], ['serper', counts.serper], ['brave', counts.brave], ['searxng', counts.searxng], ['duckduckgo', counts.ddg]] as Array<[string, number]>) {

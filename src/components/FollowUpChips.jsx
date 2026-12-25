@@ -1,5 +1,4 @@
 import React from 'react';
-import { ArrowRight } from 'lucide-react';
 
 /**
  * Parses [?] follow-up questions from AI response text.
@@ -55,7 +54,7 @@ export function parseFollowUps(text) {
 }
 
 /**
- * "Ask next" — the answer's follow-up questions as quiet links. Disabled while
+ * "Ask next" — the answer's follow-up questions as one-tap replies. Disabled while
  * a request is running: useChat has no concurrency guard, so a click
  * mid-stream would start a second request on top of the first. The empty
  * state reuses it for the sample questions, under its own `label`.
@@ -70,8 +69,7 @@ export default function FollowUpChips({ followUps, onChipClick, disabled = false
         {followUps.map((question, index) => (
           <li key={index}>
             <button type="button" className="cx-next__link" onClick={() => onChipClick(question)} disabled={disabled}>
-              <ArrowRight size={15} aria-hidden="true" />
-              <span>{question}</span>
+              {question}
             </button>
           </li>
         ))}

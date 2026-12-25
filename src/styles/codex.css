@@ -34,7 +34,7 @@
      cards. Archivo ships 500-800 only (fonts.css), so display weights stay
      in that range. Geist and Geist Mono have no width axis. */
   --cx-display: 'Archivo', 'Geist', system-ui, sans-serif;
-  --cx-wdth: 'wdth' 108;
+  --cx-wdth: 'wdth' 122;
   --cx-body: 'Geist', system-ui, sans-serif;
   --cx-mono: 'Geist Mono', ui-monospace, SFMono-Regular, monospace;
   --cx-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -100,8 +100,8 @@
   object-fit: cover; filter: blur(34px) saturate(1.1) brightness(0.55);
 }
 .cx-backdrop__mast {
-  position: absolute; left: 0; top: 0; width: 100%; height: min(42vh, 380px);
-  object-fit: cover; object-position: 50% 30%; opacity: 0.5;
+  position: absolute; left: 0; top: 0; width: 100%; height: min(62vh, 620px);
+  object-fit: cover; object-position: 50% 25%; opacity: 0.72;
   -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.55) 45%, transparent 100%);
   mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.55) 45%, transparent 100%);
 }
@@ -110,8 +110,8 @@
 .cx-backdrop__scrim {
   position: absolute; inset: 0; opacity: 0; transition: opacity 600ms ease;
   background: linear-gradient(180deg,
-    color-mix(in srgb, var(--cx-bg) 38%, transparent) 0%,
-    color-mix(in srgb, var(--cx-bg) 64%, transparent) 30%,
+    color-mix(in srgb, var(--cx-bg) 26%, transparent) 0%,
+    color-mix(in srgb, var(--cx-bg) 66%, transparent) 30%,
     color-mix(in srgb, var(--cx-bg) 86%, transparent) 60%,
     color-mix(in srgb, var(--cx-bg) 95%, transparent) 100%);
 }
@@ -139,7 +139,6 @@
   display: inline-block; flex-shrink: 0; width: 8px; height: 8px;
   background: var(--cx-accent); transform: rotate(45deg);
 }
-.cx-mark--lg { width: 13px; height: 13px; }
 /* The brand mark in the top bar: ink G, the diamond follows the game's accent. */
 .cx-brand .gg-brandmark { flex: none; color: var(--cx-ink); }
 .cx-brand .gg-brandmark__gem { fill: var(--cx-accent); }
@@ -152,27 +151,13 @@
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
 .cx-context__game {
-  font-family: var(--cx-mono); font-size: 11.5px; letter-spacing: 0.16em; text-transform: uppercase;
+  font-family: var(--cx-body); font-size: 13px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 24ch;
 }
 .cx-context__game.is-empty { color: var(--cx-muted); }
-.cx-context__sep { width: 1px; height: 14px; background: var(--cx-hair-2); flex-shrink: 0; }
 .cx-context__shield { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--cx-ink-2); white-space: nowrap; }
 .cx-context__shield svg { color: var(--cx-accent); flex-shrink: 0; }
 .cx-context__shield strong { font-weight: 600; color: var(--cx-ink); max-width: 18ch; overflow: hidden; text-overflow: ellipsis; }
-.cx-context__sources {
-  display: flex; gap: 12px; font-family: var(--cx-mono); font-size: 10.5px;
-  letter-spacing: 0.08em; text-transform: uppercase; color: var(--cx-muted);
-}
-.cx-dot { display: flex; align-items: center; gap: 5px; }
-.cx-dot__mark {
-  width: 6px; height: 6px; border-radius: 99px; flex-shrink: 0;
-  background: color-mix(in srgb, var(--cx-ink) 22%, transparent);
-  transition: background-color 300ms ease, box-shadow 300ms ease;
-}
-.cx-dot.is-on .cx-dot__mark,
-.cx-chip.is-on .cx-dot__mark { background: var(--cx-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cx-accent) 20%, transparent); }
-
 .cx-top__end { justify-self: end; display: flex; align-items: center; gap: 10px; }
 .codex .theme-dropdown-trigger,
 .codex .sign-in-btn {
@@ -183,7 +168,7 @@
 }
 .codex .theme-dropdown-trigger:hover,
 .codex .sign-in-btn:hover { border-color: color-mix(in srgb, var(--cx-accent) 50%, transparent); color: var(--cx-ink); box-shadow: none; }
-.codex .theme-dropdown-trigger__label { font-family: var(--cx-mono); font-size: 11px; letter-spacing: 0.12em; }
+.codex .theme-dropdown-trigger__label { font-family: var(--cx-body); font-size: 13px; letter-spacing: 0; text-transform: none; }
 .codex .avatar-btn {
   width: 40px; height: 40px; border-radius: 12px;
   border: 1px solid var(--cx-hair-2); background: color-mix(in srgb, var(--cx-ink) 8%, transparent); color: var(--cx-ink);
@@ -217,14 +202,13 @@
 }
 .cx-context__eye { width: 10px; height: 10px; border-width: 1.25px; }
 .cx-stealth__kicker {
-  flex-shrink: 0; font-family: var(--cx-mono); font-size: 11px; letter-spacing: 0.18em;
-  text-transform: uppercase; color: var(--cx-ink);
+  flex-shrink: 0; font-family: var(--cx-body); font-size: 13px; color: var(--cx-ink);
 }
 .cx-stealth__text { flex: 1; min-width: 0; font-size: 13.5px; color: var(--cx-muted-2); }
 .cx-stealth__leave {
   flex-shrink: 0; min-height: 36px; padding: 0 14px; border-radius: 10px; cursor: pointer;
   border: 1px solid var(--cx-hair-2); background: color-mix(in srgb, var(--cx-ink) 6%, transparent);
-  color: var(--cx-ink); font-family: var(--cx-mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--cx-ink); font-family: var(--cx-body); font-size: 13px;
   transition: background-color 200ms ease, border-color 200ms ease;
 }
 .cx-stealth__leave:hover:not(:disabled) { background: color-mix(in srgb, var(--cx-ink) 12%, transparent); border-color: color-mix(in srgb, var(--cx-ink) 30%, transparent); }
@@ -235,7 +219,6 @@
 }
 
 .cx-context__game.is-stealth { display: flex; align-items: center; gap: 8px; color: var(--cx-ink); }
-.is-stealth .cx-mark--lg { background: transparent; box-shadow: inset 0 0 0 1.5px var(--cx-ink); }
 .is-stealth .cx-brand .gg-brandmark__gem { fill: none; stroke: var(--cx-ink); stroke-width: 16; }
 .is-stealth .cx-prose img,
 .is-stealth .cx-entry--user img,
@@ -288,9 +271,9 @@ html[data-vt^="stealth"] .codex { transition: none; }
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
   padding: 24px clamp(16px, 4vw, 32px) 40px;
   scrollbar-width: thin; scrollbar-color: var(--cx-hair-2) transparent;
-  /* Text fades out under the top bar instead of being cut off at an edge. */
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 28px);
-  mask-image: linear-gradient(180deg, transparent 0, #000 28px);
+  /* Text fades out under the top bar and above the composer instead of being cut off at an edge. */
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 28px, #000 calc(100% - 30px), transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 28px, #000 calc(100% - 30px), transparent 100%);
 }
 /* index.css paints every scrollbar in the accent; here they stay quiet. */
 .cx-scroll::-webkit-scrollbar, .cx-bar__input::-webkit-scrollbar, .cx-palette__list::-webkit-scrollbar, .cx-deal__panel::-webkit-scrollbar { width: 8px; }
@@ -300,24 +283,18 @@ html[data-vt^="stealth"] .codex { transition: none; }
 .cx-column { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 34px; }
 
 .cx-label {
-  font-family: var(--cx-mono); font-size: 10.5px; letter-spacing: 0.16em;
-  text-transform: uppercase; color: var(--cx-muted);
+  font-family: var(--cx-body); font-size: 13px; color: var(--cx-muted);
 }
 .cx-entry--user { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; animation: cx-rise 450ms var(--cx-ease) both; }
 .cx-query {
-  max-width: min(560px, 88%); box-sizing: border-box; padding: 12px 18px;
-  border-radius: 16px 16px 4px 16px; border: 1px solid var(--cx-hair);
-  background: color-mix(in srgb, var(--cx-ink) 7%, transparent);
+  --cut: 14px;
+  max-width: min(560px, 88%); box-sizing: border-box; padding: 13px 20px;
+  background: color-mix(in srgb, var(--cx-accent) 20%, color-mix(in srgb, var(--cx-bg) 72%, #1b1e26));
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
 }
 .cx-query p { margin: 0; font-size: 15.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .cx-entry--ai { display: flex; flex-direction: column; animation: cx-rise 500ms var(--cx-ease) both; }
-.cx-overline {
-  display: flex; align-items: center; gap: 10px;
-  font-family: var(--cx-mono); font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--cx-muted);
-}
-.cx-overline__rule { flex: 1; height: 1px; background: var(--cx-hair); }
-.cx-accent { color: var(--cx-accent); }
 
 /* ── Answer typography ────────────────────────────────────────────────── */
 /* Tailwind's preflight is global here, so lists and headings are set
@@ -364,7 +341,7 @@ html[data-vt^="stealth"] .codex { transition: none; }
 .cx-prose table { display: block; width: 100%; overflow-x: auto; margin: 0 0 1em; border-collapse: collapse; font-size: 14.5px; }
 .cx-prose th {
   padding: 8px 14px 8px 0; text-align: left; border-bottom: 1px solid var(--cx-hair-2);
-  font-family: var(--cx-mono); font-size: 10.5px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cx-muted);
+  font-family: var(--cx-body); font-size: 13px; font-weight: 500; color: var(--cx-muted);
 }
 .cx-prose td { padding: 9px 14px 9px 0; border-bottom: 1px solid var(--cx-hair); vertical-align: top; }
 .cx-prose hr { height: 1px; margin: 1.6em 0; border: 0; background: var(--cx-hair); }
@@ -382,8 +359,7 @@ html[data-vt^="stealth"] .codex { transition: none; }
   .cx-prose td:last-child { padding-bottom: 0; }
   .cx-prose td[data-label]::before {
     content: attr(data-label); flex: 0 0 auto; width: 88px; padding-top: 2px;
-    font-family: var(--cx-mono); font-size: 10px; font-weight: 500;
-    letter-spacing: 0.1em; text-transform: uppercase; color: var(--cx-muted);
+    font-family: var(--cx-body); font-size: 13px; font-weight: 500; color: var(--cx-muted);
     overflow-wrap: anywhere;
   }
   /* The first column is the thing each row is about — let it title the card. */
@@ -422,25 +398,16 @@ html[data-vt^="stealth"] .codex { transition: none; }
 .cx-chip {
   display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px;
   border-radius: 8px; border: 1px solid var(--cx-hair-2); background: none; color: var(--cx-muted);
-  font-family: var(--cx-mono); font-size: 10.5px; line-height: 1; letter-spacing: 0.1em; text-transform: uppercase;
+  font-family: var(--cx-body); font-size: 13px; line-height: 1;
 }
 .cx-chip.is-accent,
 .cx-chip.is-on { color: var(--cx-accent); border-color: color-mix(in srgb, var(--cx-accent) 42%, transparent); }
 .cx-chip.is-accent { background: color-mix(in srgb, var(--cx-accent) 8%, transparent); }
-.cx-chip--button { cursor: pointer; color: var(--cx-ink-2); }
-.cx-chip--button:hover { border-color: color-mix(in srgb, var(--cx-accent) 50%, transparent); color: var(--cx-ink); }
 .is-flipped { transform: rotate(180deg); }
-.cx-sources {
-  margin: 12px 0 0; padding: 12px 0 0; list-style: none; border-top: 1px solid var(--cx-hair);
-  display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; color: var(--cx-ink-2);
-}
-.cx-sources li { display: flex; gap: 12px; }
-.cx-sources__n { min-width: 1ch; font-family: var(--cx-mono); color: var(--cx-accent); }
-
 /* ── Shared answer page (#share/…) ─────────────────────────────────────── */
 .cx-shared__tag {
   justify-self: center; max-width: 42vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-family: var(--cx-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--cx-muted);
+  font-family: var(--cx-body); font-size: 13px; color: var(--cx-muted);
 }
 .cx-shared__note {
   display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 12px 14px;
@@ -474,7 +441,7 @@ html[data-vt^="stealth"] .codex { transition: none; }
 .cx-action {
   display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px;
   border-radius: 10px; border: 1px solid var(--cx-hair); background: none; cursor: pointer;
-  font-family: var(--cx-mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase;
+  font-family: var(--cx-body); font-size: 13px;
   color: var(--cx-muted); transition: color 160ms ease, border-color 160ms ease;
 }
 .cx-action:hover { color: var(--cx-ink); border-color: var(--cx-hair-2); }
@@ -487,21 +454,116 @@ html[data-vt^="stealth"] .codex { transition: none; }
 }
 @media (pointer: coarse) { .cx-action { min-height: 44px; } }
 
-.cx-next { margin-top: 22px; display: flex; flex-direction: column; gap: 2px; }
-.cx-next ul { margin: 0; padding: 0; list-style: none; }
-.cx-next__link {
-  display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: 40px; padding: 8px 0;
-  border: 0; background: none; color: var(--cx-ink); font-size: 15px; line-height: 1.45; text-align: left; cursor: pointer;
+/* ── Layout: chat, and the game beside it ─────────────────────────────── */
+.cx-body { position: relative; z-index: 1; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.cx-center { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.cx-panel { display: none; }
+@media (min-width: 1180px) {
+  .has-panel .cx-body { grid-template-columns: minmax(0, 1fr) 316px; }
+  .cx-panel { display: block; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 20px 28px 20px 0; animation: cx-fade-in 500ms ease both; }
+  /* The panel has these with their names spelled out. */
+  .has-panel .cx-quick { display: none; }
+  /* Same for the game and the shield in the top bar. */
+  .has-panel .cx-context { visibility: hidden; }
 }
-.cx-next__link svg { flex-shrink: 0; margin-top: 3px; color: var(--cx-accent); transition: transform 200ms var(--cx-ease); }
-.cx-next__link:hover:not(:disabled) svg { transform: translateX(3px); }
-.cx-next__link:hover:not(:disabled) span { text-decoration: underline; text-decoration-color: var(--cx-hair-2); text-underline-offset: 4px; }
+.cx-column.is-wide { max-width: 1040px; }
+
+/* The panel is the one solid object on the screen: a cartridge with the
+   mark's 45-degree cut taken out of its corners. */
+.cx-panel__card {
+  --cut: 26px;
+  background: color-mix(in srgb, var(--cx-accent) 7%, color-mix(in srgb, var(--cx-bg) 86%, #161922));
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.cx-panel__cover { display: block; width: 100%; aspect-ratio: 1 / 1.08; object-fit: cover; object-position: 50% 18%; }
+.cx-panel__body { padding: 18px 20px 24px; }
+.cx-panel__name {
+  margin: 0; font-family: var(--cx-display); font-variation-settings: var(--cx-wdth); font-weight: 700;
+  font-size: 22px; line-height: 1.12; letter-spacing: -0.02em; color: var(--cx-ink); text-wrap: balance;
+}
+.cx-panel__progress {
+  display: flex; gap: 10px; width: 100%; margin: 12px 0 0; padding: 0; border: 0; background: none; cursor: pointer;
+  color: var(--cx-muted-2); font-size: 14px; line-height: 1.5; text-align: left;
+}
+.cx-panel__progress svg { flex: none; margin-top: 2px; color: var(--cx-accent); }
+.cx-panel__progress strong { font-weight: 600; color: var(--cx-ink); }
+.cx-panel__progress:hover { color: var(--cx-ink); }
+.cx-panel__cmds { margin: 16px -10px 0; padding: 0; list-style: none; }
+.cx-panel__cmds button {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 42px; padding: 0 10px; border: 0; border-radius: 8px;
+  background: none; color: var(--cx-ink); font-size: 14.5px; text-align: left; cursor: pointer; transition: background-color 160ms ease;
+}
+.cx-panel__cmds svg { flex: none; color: var(--cx-accent); }
+.cx-panel__cmds button:hover:not(:disabled) { background: color-mix(in srgb, var(--cx-ink) 8%, transparent); }
+.cx-panel__cmds button:disabled { opacity: 0.45; cursor: default; }
+.codex .cx-panel :focus-visible { outline-offset: -2px; }
+
+/* ── Who's talking, and what they read ────────────────────────────────── */
+.cx-by { display: flex; align-items: center; gap: 9px; }
+.cx-by__mark { flex: none; color: var(--cx-ink); }
+.cx-by__mark .gg-brandmark__gem { fill: var(--cx-accent); }
+.cx-by__name { font-size: 14.5px; font-weight: 600; color: var(--cx-ink); }
+.cx-by__mark.is-live .gg-brandmark__gem { animation: cx-blink 1.1s ease-in-out infinite; }
+.cx-read { margin: 6px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--cx-muted-2); }
+.cx-read__toggle {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; max-width: 100%; padding: 0; border: 0;
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; position: relative;
+}
+.cx-read__toggle svg { flex: none; transition: transform 200ms var(--cx-ease); }
+.cx-read__toggle:hover { color: var(--cx-ink); }
+.cx-links { margin: 6px 0 4px; padding: 0; list-style: none; }
+.cx-links li { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: start; }
+.cx-links__n { padding-top: 7px; font-weight: 600; color: var(--cx-accent); font-variant-numeric: tabular-nums; }
+.cx-links a { display: flex; flex-wrap: wrap; gap: 0 10px; padding: 7px 0; color: var(--cx-ink); text-decoration: none; }
+.cx-links__title { overflow-wrap: anywhere; }
+.cx-links a:hover .cx-links__title { text-decoration: underline; text-underline-offset: 3px; }
+.cx-links__host { color: var(--cx-muted); }
+.cx-links__note { margin: 4px 0 0; color: var(--cx-muted); }
+.cx-prose .cx-cite {
+  display: inline-grid; place-items: center; min-width: 17px; height: 17px; margin: 0 1px 0 3px; padding: 0 4px; box-sizing: border-box;
+  border-radius: 4px; background: color-mix(in srgb, var(--cx-accent) 20%, transparent); color: var(--cx-ink);
+  font-size: 11px; font-weight: 600; line-height: 1; text-decoration: none; vertical-align: 0.18em; font-variant-numeric: tabular-nums; position: relative;
+}
+.cx-prose .cx-cite:hover { background: var(--cx-accent); color: #0b0c0f; }
+
+/* ── The live feed ────────────────────────────────────────────────────── */
+/* Sources drop in as they land, like a kill feed. The one lively thing on
+   the page, and only while there is something to wait for. */
+.cx-feed { margin: 18px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.cx-feed__row {
+  --cut: 8px;
+  display: flex; align-items: center; gap: 10px; max-width: 100%; box-sizing: border-box; min-height: 34px; padding: 0 16px 0 12px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--cx-accent) 24%, transparent), color-mix(in srgb, var(--cx-ink) 6%, transparent) 70%);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
+  font-size: 14px; animation: cx-feed-in 320ms var(--cx-ease) both;
+}
+.cx-feed__row svg { flex: none; color: var(--cx-accent); }
+.cx-feed__title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cx-ink); font-weight: 500; }
+.cx-feed__host { flex: 0 1 auto; min-width: 7ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cx-muted-2); }
+@keyframes cx-feed-in { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+
+/* ── Replies: an answer cut short, the next question, back to the end ─── */
+.cx-cut { margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; color: var(--cx-muted-2); }
+.cx-action.is-primary { border-color: transparent; background: var(--cx-accent); color: #0b0c0f; font-weight: 600; }
+.cx-action.is-primary:hover { background: color-mix(in srgb, var(--cx-accent) 84%, #fff); color: #0b0c0f; }
+.cx-latest {
+  position: absolute; left: 50%; bottom: 14px; z-index: 3; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--cx-hair-2); background: color-mix(in srgb, var(--cx-bg) 80%, #1b1e26); color: var(--cx-ink);
+  font-size: 14px; font-weight: 500; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); animation: cx-fade-in 180ms ease both;
+}
+.cx-latest:hover { border-color: var(--cx-accent); }
+.cx-next { margin-top: 24px; }
+.cx-next .cx-label { display: block; margin-bottom: 8px; }
+.cx-next ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.cx-next__link {
+  min-height: 40px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--cx-hair-2); cursor: pointer;
+  background: color-mix(in srgb, var(--cx-ink) 5%, transparent); color: var(--cx-ink); font-size: 14.5px; line-height: 1.4; text-align: left;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.cx-next__link:hover:not(:disabled) { border-color: color-mix(in srgb, var(--cx-accent) 60%, transparent); background: color-mix(in srgb, var(--cx-accent) 12%, transparent); }
 .cx-next__link:disabled { opacity: 0.45; cursor: not-allowed; }
-/* The sample questions sit above the game shelf: tighter rows for a pointer so
-   the shelf stays in view, 44px targets for a finger. */
-.cx-empty .cx-next { margin-top: 20px; }
-@media (pointer: fine) { .cx-empty .cx-next__link { min-height: 34px; padding: 4px 0; } }
-@media (pointer: coarse) { .cx-empty .cx-next__link { min-height: 44px; } }
+@media (pointer: coarse) { .cx-next__link { min-height: 44px; } }
 
 /* ── Images ───────────────────────────────────────────────────────────── */
 .cx-images { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; }
@@ -511,7 +573,7 @@ html[data-vt^="stealth"] .codex { transition: none; }
 .cx-image__badge {
   position: absolute; left: 8px; bottom: 8px; padding: 3px 7px; border-radius: 6px;
   background: rgba(7, 9, 13, 0.72); color: var(--cx-ink);
-  font-family: var(--cx-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+  font-family: var(--cx-body); font-size: 13px;
 }
 
 /* ── Research ─────────────────────────────────────────────────────────── */
@@ -537,20 +599,13 @@ html[data-vt^="stealth"] .codex { transition: none; }
   animation: cx-shimmer 1.6s linear infinite;
 }
 .cx-skeleton--history { margin-top: 12px; }
-.cx-chips { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 8px; }
-
 /* ── Empty state ──────────────────────────────────────────────────────── */
 .cx-empty { padding-top: clamp(8px, 5vh, 56px); animation: cx-rise 600ms var(--cx-ease) both; }
 .cx-empty__title {
   margin: 0; max-width: 16ch; font-family: var(--cx-display); font-variation-settings: var(--cx-wdth); font-weight: 640;
   font-size: clamp(34px, 4.6vw, 54px); line-height: 1.02; letter-spacing: -0.034em; color: var(--cx-ink); text-wrap: balance;
 }
-.cx-empty__title em { font-style: normal; color: var(--cx-accent); }
 .cx-empty__lede { margin: 16px 0 0; max-width: 34em; font-size: 17px; line-height: 1.6; color: var(--cx-muted-2); }
-.cx-shelf-head {
-  margin-top: 40px; display: flex; align-items: center; gap: 14px;
-  font-family: var(--cx-mono); font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--cx-muted);
-}
 .cx-shelf { margin: 16px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px; }
 .cx-cover {
   width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 0; border: 0;
@@ -584,25 +639,29 @@ html[data-vt^="stealth"] .codex { transition: none; }
 .cx-cover__name { font-size: 13.5px; font-weight: 500; line-height: 1.3; }
 .cx-cover__meta { margin-top: -6px; font-family: var(--cx-mono); font-size: 10.5px; color: var(--cx-accent); }
 
-/* Commands, as an index: the trigger in mono, what it does beside it. */
-.cx-cmds { margin: 14px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+.cx-sub { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.3; color: var(--cx-ink); }
+.cx-empty > .cx-sub { margin-top: 44px; }
+.cx-empty__top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; }
+@media (min-width: 960px) { .cx-empty__top:has(.cx-trend) { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 56px; align-items: start; } }
+.cx-trend__list { margin: 10px 0 0; padding: 0; list-style: none; }
+.cx-trend__row {
+  display: grid; grid-template-columns: 26px 92px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  width: calc(100% + 16px); margin: 0 -8px; min-height: 54px; padding: 5px 8px; border: 0; border-radius: 8px; background: none;
+  color: var(--cx-ink); text-align: left; cursor: pointer; transition: background-color 160ms ease;
+}
+.cx-trend__row:hover { background: color-mix(in srgb, var(--cx-ink) 8%, transparent); }
+.cx-trend__rank { font-family: var(--cx-display); font-variation-settings: var(--cx-wdth); font-weight: 700; font-size: 17px; text-align: right; font-variant-numeric: tabular-nums; }
+.cx-trend__row img { width: 92px; height: 43px; border-radius: 4px; object-fit: cover; background: color-mix(in srgb, var(--cx-ink) 8%, transparent); }
+.cx-trend__name { font-size: 15px; font-weight: 500; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cx-trend__stat { display: flex; flex-direction: column; align-items: flex-end; font-size: 13px; line-height: 1.4; color: var(--cx-muted-2); font-variant-numeric: tabular-nums; }
+.cx-trend__move { font-weight: 600; color: var(--cx-accent); }
+.cx-cmds { margin: 26px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
 .cx-cmd {
-  width: 100%; display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; align-items: center; gap: 12px;
-  min-height: 52px; padding: 8px 2px; border: 0; border-top: 1px solid var(--cx-hair);
-  background: none; color: var(--cx-ink-2); text-align: left; cursor: pointer;
-  transition: color 180ms ease, border-color 180ms ease;
+  display: inline-flex; align-items: center; gap: 9px; min-height: 42px; padding: 0 14px; border: 1px solid var(--cx-hair-2); border-radius: 10px;
+  background: none; color: var(--cx-ink); font-size: 14.5px; text-align: left; cursor: pointer; transition: border-color 160ms ease;
 }
-.cx-cmds li:nth-last-child(-n+2) .cx-cmd { border-bottom: 1px solid var(--cx-hair); }
-.cx-cmd__trigger {
-  display: inline-flex; align-items: center;
-  font-family: var(--cx-mono); font-size: 13px; font-weight: 500; color: var(--cx-ink);
-}
-.cx-cmd__trigger svg { margin-right: 7px; color: var(--cx-accent); }
-.cx-cmd__slash { color: var(--cx-accent); }
-.cx-cmd__desc { font-size: 14px; line-height: 1.4; }
-.cx-cmd svg.cx-cmd__go { color: var(--cx-muted); opacity: 0; transform: translateX(-4px); transition: opacity 180ms ease, transform 220ms var(--cx-ease); }
-.cx-cmd:hover { color: var(--cx-ink); border-top-color: color-mix(in srgb, var(--cx-accent) 55%, transparent); }
-.cx-cmd:hover svg.cx-cmd__go, .cx-cmd:focus-visible svg.cx-cmd__go { opacity: 1; transform: none; color: var(--cx-accent); }
+.cx-cmd svg { flex: none; color: var(--cx-accent); }
+.cx-cmd:hover { border-color: color-mix(in srgb, var(--cx-accent) 60%, transparent); }
 
 /* ── Dock: price card, command bar, footer ───────────────────────────── */
 .cx-dock {
@@ -611,20 +670,12 @@ html[data-vt^="stealth"] .codex { transition: none; }
   padding-bottom: max(10px, env(safe-area-inset-bottom));
   display: flex; flex-direction: column; gap: 14px;
 }
-.cx-dock::before {
-  content: ''; position: absolute; left: 50%; bottom: 100%; width: 100vw; height: 48px;
-  transform: translateX(-50%); pointer-events: none;
-  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--cx-bg) 90%, transparent));
-}
 .cx-compose { position: relative; display: flex; flex-direction: column; gap: 14px; }
 
 /* The command bar — a console, in the landing's "Press Start" language:
-   HUD corner brackets that lock on when it has focus, a chamfered key to
-   send, mono labels. What you type sits on top; tools run along the bottom. */
+   a chamfered key to send. What you type sits on top; tools run along the bottom. */
 .cx-bar {
   --bar-line: var(--cx-hair-2);
-  --bar-hud: color-mix(in srgb, var(--cx-ink) 26%, transparent);
-  --bar-off: 4px;
   position: relative;
   display: grid; grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "files" "field" "tools";
@@ -640,21 +691,8 @@ html[data-vt^="stealth"] .codex { transition: none; }
 }
 .cx-bar:focus-within {
   --bar-line: color-mix(in srgb, var(--cx-accent) 46%, transparent);
-  --bar-hud: var(--cx-accent);
-  --bar-off: 0px;
 }
 .is-stealth .cx-bar { border-style: dashed; --bar-line: color-mix(in srgb, var(--cx-ink) 30%, transparent); }
-
-.cx-bar__hud { position: absolute; inset: -6px; pointer-events: none; }
-.cx-bar__hud i {
-  position: absolute; width: 14px; height: 14px;
-  border: 0 solid var(--bar-hud);
-  transition: transform 340ms var(--cx-ease), border-color 220ms ease;
-}
-.cx-bar__hud i:nth-child(1) { top: 0; left: 0; border-top-width: 1.5px; border-left-width: 1.5px; transform: translate(calc(var(--bar-off) * -1), calc(var(--bar-off) * -1)); }
-.cx-bar__hud i:nth-child(2) { top: 0; right: 0; border-top-width: 1.5px; border-right-width: 1.5px; transform: translate(var(--bar-off), calc(var(--bar-off) * -1)); }
-.cx-bar__hud i:nth-child(3) { bottom: 0; left: 0; border-bottom-width: 1.5px; border-left-width: 1.5px; transform: translate(calc(var(--bar-off) * -1), var(--bar-off)); }
-.cx-bar__hud i:nth-child(4) { bottom: 0; right: 0; border-bottom-width: 1.5px; border-right-width: 1.5px; transform: translate(var(--bar-off), var(--bar-off)); }
 
 /* Busy: a short segment of the accent runs along the top edge, the way a
    game's loading bar does, for as long as an answer or a command is out. */
@@ -699,7 +737,7 @@ html[data-vt^="stealth"] .codex { transition: none; }
   color: var(--cx-muted-2); white-space: nowrap;
   transition: background-color 180ms ease, color 180ms ease;
 }
-.cx-tool { font: 500 10.5px/1 var(--cx-mono); letter-spacing: 0.14em; text-transform: uppercase; }
+.cx-tool { font: 500 13px/1 var(--cx-body); }
 .cx-tool:hover:not(:disabled), .cx-quick__cmd:hover { background: color-mix(in srgb, var(--cx-ink) 7%, transparent); color: var(--cx-ink); }
 .cx-tool:disabled { opacity: 0.4; cursor: default; }
 .cx-tool:active:not(:disabled), .cx-quick__cmd:active { transform: translateY(1px); }
@@ -799,7 +837,7 @@ html[data-vt^="stealth"] .codex { transition: none; }
 .cx-deal__thumb { flex: none; width: 86px; height: 40px; border-radius: 7px; object-fit: cover; }
 .cx-deal__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .cx-deal__title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.cx-deal__kicker { flex: none; font: 500 10px/1 var(--cx-mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--cx-accent); }
+.cx-deal__kicker { flex: none; font: 500 13px/1 var(--cx-body); color: var(--cx-accent); }
 .cx-deal__name { min-width: 0; font-size: 13px; color: var(--cx-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cx-deal__price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .cx-deal__price strong { font-family: var(--cx-display); font-size: 20px; font-weight: 640; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: var(--cx-ink); }
@@ -808,12 +846,12 @@ html[data-vt^="stealth"] .codex { transition: none; }
   padding: 2px 6px; border-radius: 5px; font-family: var(--cx-mono); font-size: 10.5px;
   background: color-mix(in srgb, var(--cx-accent) 16%, transparent); color: var(--cx-accent);
 }
-.cx-deal__low { font-family: var(--cx-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--cx-accent); }
+.cx-deal__low { font-family: var(--cx-body); font-size: 13px; color: var(--cx-accent); }
 .cx-deal__toggle, .cx-deal__close {
   flex: none; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 40px; border: 0; border-radius: 9px;
   background: none; color: var(--cx-ink-2); cursor: pointer; transition: background-color 180ms ease, color 180ms ease;
 }
-.cx-deal__toggle { padding: 0 10px; font: 500 10.5px var(--cx-mono); letter-spacing: 0.12em; text-transform: uppercase; }
+.cx-deal__toggle { padding: 0 10px; font: 500 13px var(--cx-body); }
 .cx-deal__close { width: 40px; color: var(--cx-muted-2); }
 .cx-deal__toggle:hover, .cx-deal__close:hover { background: color-mix(in srgb, var(--cx-ink) 7%, transparent); color: var(--cx-ink); }
 .cx-deal__panel { max-height: 45vh; overflow-y: auto; padding: 4px 14px 12px; border-top: 1px solid var(--cx-hair); }
@@ -821,7 +859,7 @@ html[data-vt^="stealth"] .codex { transition: none; }
 .cx-deal__table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .cx-deal__table th {
   padding: 6px 8px 6px 0; text-align: left; border-bottom: 1px solid var(--cx-hair-2);
-  font-family: var(--cx-mono); font-size: 10px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cx-muted);
+  font-family: var(--cx-body); font-size: 13px; font-weight: 500; color: var(--cx-muted);
 }
 .cx-deal__table td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--cx-hair); color: var(--cx-ink-2); }
 .cx-deal__table tr.is-best td { color: var(--cx-ink); }
@@ -834,7 +872,7 @@ html[data-vt^="stealth"] .codex { transition: none; }
 
 .cx-foot {
   display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 18px;
-  font-family: var(--cx-mono); font-size: 10.5px; letter-spacing: 0.08em; color: var(--cx-muted);
+  font-size: 12.5px; color: var(--cx-muted);
 }
 .cx-foot button, .cx-foot a, .cx-foot__feedback {
   display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0;
@@ -850,19 +888,17 @@ html[data-vt^="stealth"] .codex { transition: none; }
    instead of the box, which would push the layout around. */
 @media (pointer: coarse) {
   .cx-foot { gap: 10px 18px; }
-  .cx-foot button, .cx-foot a, .cx-foot__feedback, .cx-chip--button, .cx-brand { position: relative; }
+  .cx-foot button, .cx-foot a, .cx-foot__feedback, .cx-brand { position: relative; }
   .cx-foot button::after, .cx-foot a::after, .cx-foot__feedback::after { content: ''; position: absolute; inset: -8px -6px; }
   /* Its label is hidden at this width, leaving a 12px icon to aim at. */
   .cx-foot__feedback::after { inset: -8px -14px; }
-  .cx-chip--button::after { content: ''; position: absolute; inset: -8px 0; }
   .cx-brand { padding-right: 14px; }
   .cx-brand::after { content: ''; position: absolute; inset: 0 -6px; }
 }
 
 /* ── Small screens ────────────────────────────────────────────────────── */
 @media (max-width: 900px) {
-  .cx-context__shield-label, .cx-dot__label { display: none; }
-  .cx-context__sources { gap: 5px; }
+  .cx-context__shield-label { display: none; }
   .cx-context { gap: 10px; padding: 6px 12px; }
 }
 @media (max-width: 768px) {
@@ -876,9 +912,6 @@ html[data-vt^="stealth"] .codex { transition: none; }
   .cx-prose { font-size: 16px; }
   .cx-shelf { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
   .cx-empty__lede { font-size: 16px; }
-  .cx-cmds { grid-template-columns: minmax(0, 1fr); }
-  .cx-cmds li:nth-last-child(2) .cx-cmd { border-bottom: 0; }
-  .cx-cmd { grid-template-columns: 6.75rem minmax(0, 1fr) auto; min-height: 50px; }
   .cx-dock { width: calc(100% - 16px); }
   .cx-palette__desc { display: none; }
 }
@@ -891,8 +924,6 @@ html[data-vt^="stealth"] .codex { transition: none; }
     grid-template-areas: "files files files" "attach field send";
     align-items: end; border-radius: 16px;
   }
-  .cx-bar__hud { inset: -4px; }
-  .cx-bar__hud i { width: 12px; height: 12px; }
   .cx-bar__tools { display: contents; }
   .cx-tool__label, .cx-quick, .cx-bar__hint, .cx-bar__spacer, .cx-bar__prompt { display: none; }
   .cx-tool--attach {
@@ -911,7 +942,6 @@ html[data-vt^="stealth"] .codex { transition: none; }
 @media (pointer: coarse) { .cx-bar__hint { display: none; } }
 @media (max-width: 420px) {
   .cx-context__shield { display: none; }
-  .cx-context__shield + .cx-context__sep, .cx-context__sep:first-of-type { display: none; }
   .cx-foot span { display: none; }
 }
 
@@ -930,6 +960,9 @@ html[data-low-power] .cx-entry--user,
 html[data-low-power] .cx-entry--ai,
 html[data-low-power] .cx-empty,
 html[data-low-power] .cx-palette,
+html[data-low-power] .cx-feed__row,
+html[data-low-power] .cx-panel,
+html[data-low-power] .cx-by__mark .gg-brandmark__gem,
 html[data-low-power] .cx-deal { animation: none; }
 html[data-low-power] .cx-skeleton span { animation: none; }
 html[data-low-power] .codex { transition: none; }
@@ -937,13 +970,11 @@ html[data-low-power] .cx-sweep { display: none; }
 html[data-low-power] .is-stealth .cx-backdrop::after { animation: none; }
 html[data-low-power] .cx-stealth { animation: none; -webkit-backdrop-filter: none; backdrop-filter: none; background: #111113; }
 @media (prefers-reduced-motion: reduce) {
-  .cx-entry--user, .cx-entry--ai, .cx-empty, .cx-palette, .cx-deal, .cx-skeleton span { animation: none; }
+  .cx-entry--user, .cx-entry--ai, .cx-empty, .cx-palette, .cx-deal, .cx-skeleton span, .cx-feed__row, .cx-panel, .cx-latest, .cx-by__mark .gg-brandmark__gem { animation: none; }
   .cx-sweep { display: none; }
   .is-stealth .cx-backdrop::after, .cx-stealth { animation: none; }
   .cx-backdrop__layer { animation-duration: 1ms !important; }
-  .codex, .cx-cover__art, .cx-next__link svg, .cx-cmd svg { transition: none; }
-  /* The brackets still light up on focus; they just don't travel. */
-  .cx-bar__hud i { transition: border-color 220ms ease; }
+  .codex, .cx-cover__art { transition: none; }
   .cx-quick { animation: none; }
   .is-working .cx-bar__prompt { animation: none; }
   /* Busy without motion: the whole top edge holds the accent instead. */

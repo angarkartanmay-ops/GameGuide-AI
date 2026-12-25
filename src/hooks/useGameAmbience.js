@@ -3,7 +3,7 @@ import { parseStreamStage, latestGameFromMessages, normalizeGameKey, titleCase, 
 import { resolveGameArt, firstLoadable, backdropCandidates, sampleAccent, rememberAccent } from '../utils/gameArt';
 import { rememberGame } from '../utils/recentGames';
 
-const EMPTY = { key: '', name: null, hero: null, accent: null };
+const EMPTY = { key: '', name: null, hero: null, cover: null, accent: null };
 
 /**
  * Which game the chat is about, and the art + accent that go with it.
@@ -40,7 +40,7 @@ export default function useGameAmbience({ messages, streamStage, isLoading, stea
       const match = await resolveGameArt(rawName, { signal: ctrl.signal });
       if (cancelled) return;
       if (!match) {
-        setAmbience({ key, name: titleCase(rawName), hero: null, accent: null });
+        setAmbience({ key, name: titleCase(rawName), hero: null, cover: null, accent: null });
         return;
       }
       const hero = await firstLoadable(backdropCandidates(match));
@@ -48,7 +48,7 @@ export default function useGameAmbience({ messages, streamStage, isLoading, stea
       if (cancelled) return;
       if (accent && !match.accent) rememberAccent(rawName, accent);
       // The player's wording reads better than Steam's ("ELDEN RING").
-      setAmbience({ key, name: titleCase(rawName), hero, accent });
+      setAmbience({ key, name: titleCase(rawName), hero, cover: match.cover?.[0] || null, accent });
     }, 250);
     return () => { cancelled = true; clearTimeout(timer); ctrl.abort(); };
     // rawName only differs from key in casing; keying on it would refetch.

@@ -51,6 +51,8 @@ const SUITES = [
   ['quota',         'quota.test.mjs'],         // Discord freemium tiers + upsell copy
   ['search-health', 'search-health.test.ts'],  // /health must not relay vendor error text
   ['stream-cut',    'stream-cut.test.ts'],     // a model cut off part-way is never sent as a whole answer
+  ['reply-polish',  'reply-polish.test.ts'],   // cut answers end cleanly, chips, source links, waiting for sources
+  ['live-feed',     'live-feed.test.mjs'],     // chat client: steady streaming text, source links, citations
   ['hydracept',     'hydracept.test.ts'],      // paid last-resort model: off by default, server-side key only
   ['official',      'official-sources.test.ts'], // official news feed matches whole words ("ow" is not in "hollow")
   ['billing',       'billing.test.mjs'],       // Stripe period-end + checkout ref linking

@@ -1,4 +1,6 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { ArrowDown } from 'lucide-react';
+import BrandMark from './BrandMark';
 import MessageBubble from './MessageBubble';
 import ResearchBlock from './codex/ResearchBlock';
 import EmptyState from './codex/EmptyState';
@@ -34,11 +36,7 @@ function MessageFailed({ sender, question, onAsk, disabled }) {
   }
   return (
     <article className="cx-entry cx-entry--ai" role="alert">
-      <div className="cx-overline">
-        <span className="cx-mark" aria-hidden="true" />
-        <span>GameGuide</span>
-        <span className="cx-overline__rule" aria-hidden="true" />
-      </div>
+      <div className="cx-by"><BrandMark size={20} className="cx-by__mark" /><span className="cx-by__name">GameGuide</span></div>
       <p className="cx-prose">This answer could not be displayed.</p>
       {question && (
         <div className="cx-actions">
@@ -56,16 +54,27 @@ function MessageFailed({ sender, question, onAsk, disabled }) {
  * streamed token, which both fought the reader and forced a layout per token.
  */
 export default function ChatContainer({
-  messages, isLoading, streamStage, onFollowUpClick, gameName, intel, onAsk, onDraft, onAttach, stealthMode,
+  messages, isLoading, streamStage, onFollowUpClick, onRetry, gameName, intel, onAsk, onDraft, onAttach, stealthMode,
 }) {
   const scrollRef = useRef(null);
   const stick = useRef(true);
   const lastCount = useRef(messages.length);
+  // Shows "Latest" once the reader has scrolled up out of the live end.
+  const [away, setAway] = useState(false);
 
   const onScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
+    setAway(!stick.current && messages.length > 0);
+  };
+
+  const toLatest = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    stick.current = true;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: calm ? 'auto' : 'smooth' });
   };
 
   const last = messages[messages.length - 1];
@@ -89,12 +98,13 @@ export default function ChatContainer({
     lastCount.current = messages.length;
     if (sentNew) stick.current = true;
     if (stick.current) el.scrollTop = el.scrollHeight;
-  }, [messages, researching, last?.sender]);
+  }, [messages, researching, intel, last?.sender]);
 
   return (
+    <>
     <div className="cx-scroll" ref={scrollRef} onScroll={onScroll}>
       <div
-        className="cx-column"
+        className={`cx-column${messages.length === 0 && !isLoading ? ' is-wide' : ''}`}
         role="log"
         aria-live="polite"
         aria-relevant="additions"
@@ -131,14 +141,21 @@ export default function ChatContainer({
                 question={question}
                 onFollowUpClick={onFollowUpClick}
                 followUpsDisabled={isLoading}
+                onRetry={!isLoading && i === messages.length - 1 && question ? onRetry : undefined}
               />
             </ErrorBoundary>
           );
         })}
         {researching && (
-          <ResearchBlock streamStage={streamStage} game={gameName} {...intel} />
+          <ResearchBlock streamStage={streamStage} game={gameName} intel={intel} />
         )}
       </div>
     </div>
+    {away && messages.length > 0 && (
+      <button type="button" className="cx-latest" onClick={toLatest}>
+        <ArrowDown size={15} aria-hidden="true" />{streaming || researching ? 'Follow the answer' : 'Latest'}
+      </button>
+    )}
+    </>
   );
 }

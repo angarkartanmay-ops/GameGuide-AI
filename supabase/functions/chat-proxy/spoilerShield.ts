@@ -411,6 +411,6 @@ export function shieldChips(game: string | null): string[] {
   ];
 }
 
-function titleCase(s: string): string {
+export function titleCase(s: string): string {
   return s.replace(/\b([a-z])/g, (m) => m.toUpperCase());
 }

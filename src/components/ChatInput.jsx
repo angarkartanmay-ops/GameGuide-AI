@@ -120,6 +120,7 @@ export default function ChatInput({
   const pick = (cmd) => {
     const action = selectionAction(cmd, inputText);
     if (action.type === 'send') {
+      if (isLoading) return;
       onSendMessage(action.text, []);
       reset();
       return;
@@ -201,7 +202,7 @@ export default function ChatInput({
   const working = isLoading || !!busy;
   // Short enough to sit on one line in the composer on a phone.
   const placeholder = isLoading
-    ? 'Researching. Stop to cancel'
+    ? 'Type your next question'
     : busy
       ? `Running ${busy}…`
       : attachments.length > 0
@@ -262,10 +263,8 @@ export default function ChatInput({
       )}
 
       {/* The bar is a console: what you type on top, tools along the bottom.
-          Corner brackets lock on when it has focus; a scan line runs along
-          the top edge while an answer or a command is on its way. */}
+          A scan line runs along the top edge while an answer or a command is on its way. */}
       <div className="cx-bar">
-        <span className="cx-bar__hud" aria-hidden="true"><i /><i /><i /><i /></span>
         <span className="cx-bar__scan" aria-hidden="true" />
 
         {attachments.length > 0 && (
@@ -298,7 +297,6 @@ export default function ChatInput({
             value={inputText}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
-            disabled={isLoading}
             aria-keyshortcuts="/"
             aria-autocomplete="list"
             aria-controls={palette.mode === 'browse' ? paletteId : undefined}
@@ -311,7 +309,7 @@ export default function ChatInput({
             type="button"
             className="cx-tool cx-tool--attach"
             onClick={() => fileInputRef.current?.click()}
-            disabled={isLoading || attachments.length >= 3}
+            disabled={attachments.length >= 3}
             aria-label={attachments.length >= 3 ? 'Three screenshots attached (the maximum)' : 'Attach screenshots'}
             title="Attach screenshots (PNG or JPG, up to 3)"
           >

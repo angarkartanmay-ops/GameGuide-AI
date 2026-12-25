@@ -13,6 +13,16 @@ async function currentAuthToken(anonKey) {
 }
 
 /**
+ * What earlier turns the server sees: who said what. Screenshots are kept in
+ * the transcript as base64 previews, and sending those back with every later
+ * question added megabytes the server never read.
+ */
+export const slimHistory = (history, max = 12) => (history || [])
+  .filter((m) => m?.text && !m.meta?.error && !m.meta?.rateLimited)
+  .slice(-max)
+  .map((m) => ({ sender: m.sender, text: m.text }));
+
+/**
  * Streaming chat via Server-Sent Events.
  *
  * The backend runs retrieval (live web search, wiki/Reddit scraping, OCR)
@@ -55,7 +65,13 @@ export const streamChatResponse = async (
     ephemeral = false,
     // Spoiler Shield context ({ mode, progress }) — see utils/spoilerPrefs.js.
     spoiler = null,
+    // "Try again": skip the saved answer and write a new one.
+    fresh = false,
     onStage = () => {},
+    // One live source came back: { source, title, host, date }.
+    onIntel = () => {},
+    // Known before the text: { links }.
+    onMeta = () => {},
     onDelta = () => {},
     // The server cut a model off part-way and is starting over on another:
     // drop everything shown for this turn so far.
@@ -65,7 +81,6 @@ export const streamChatResponse = async (
 ) => {
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-  const MAX_HISTORY_MESSAGES = 12;
   const authToken = await currentAuthToken(anonKey);
 
   let sawToken = false;
@@ -97,12 +112,13 @@ export const streamChatResponse = async (
       },
       body: JSON.stringify({
         prompt,
-        chatHistory: chatHistory.slice(-MAX_HISTORY_MESSAGES),
+        chatHistory: slimHistory(chatHistory),
         redditContext,
         wikiContext,
         priceContext,
         attachments,
         stream: true,
+        fresh,
         ephemeral,
         spoiler,
         client: 'web',
@@ -145,6 +161,10 @@ export const streamChatResponse = async (
 
           if (ev.type === 'stage') {
             onStage(ev.stage, ev.detail);
+          } else if (ev.type === 'intel') {
+            onIntel(ev);
+          } else if (ev.type === 'meta') {
+            onMeta(ev.meta || {});
           } else if (ev.type === 'delta') {
             sawToken = true;
             accumulated += ev.text;
@@ -173,12 +193,13 @@ export const streamChatResponse = async (
     onFinal(text, finalMeta);
     return { text, images: [], meta: finalMeta };
 
-  } catch (error) {
+  } catch (caught) {
+    let error = caught;
     // A real Stop from the caller stays an abort. Our idle cut is a failure.
     if (error.name === 'AbortError' && !idleTimedOut) throw error;
     if (idleTimedOut) error = new Error('STREAM_IDLE_TIMEOUT');
     if (error.fromServer && !sawToken) {
-      const text = `**Neural Net Disconnected:** ${error.message}`;
+      const text = `**That one didn't land.** ${error.message}`;
       onFinal(text, { error: true });
       return { text, images: [], meta: { error: true } };
     }
@@ -193,7 +214,7 @@ export const streamChatResponse = async (
     // server remembered it. Same for the Spoiler Shield context.
     const res = await generateChatResponse(
       null, prompt, chatHistory, redditContext, wikiContext, attachments, priceContext, signal,
-      { ephemeral, spoiler },
+      { ephemeral, spoiler, fresh },
     );
     onFinal(res.text, res.meta);
     return res;
@@ -217,12 +238,10 @@ export const generateChatResponse = async (
   attachments = [],
   priceContext = '',
   signal = null,  // ← AbortSignal for cancellation
-  { ephemeral = false, spoiler = null } = {},
+  { ephemeral = false, spoiler = null, fresh = false } = {},
 ) => {
   try {
-    // ── Context trimming: only send last 12 message pairs to save tokens ──────
-    const MAX_HISTORY_MESSAGES = 12;
-    const trimmedHistory = chatHistory.slice(-MAX_HISTORY_MESSAGES);
+    const trimmedHistory = slimHistory(chatHistory);
 
     const invokeOptions = {
       body: {
@@ -234,6 +253,7 @@ export const generateChatResponse = async (
         priceContext,
         ephemeral,
         spoiler,
+        fresh,
         client: 'web',
         narrow: isNarrow(),
       },

@@ -12,9 +12,37 @@ import {
 import { pickMissablesGame, buildMissablesPrompt } from '../utils/missables';
 import { track, setTrackingPaused } from '../utils/analytics';
 import { withViewTransition } from '../utils/viewTransition';
+import { createTextPacer } from '../utils/textPacer';
+import { addIntel } from '../utils/sources';
 
 // Two identical sends inside this window are a double Enter, not a question.
 const DOUBLE_SUBMIT_MS = 3000;
+
+// The browser-side lookups (Fandom, Reddit) are a bonus on top of the server's
+// own research, so they get this long before the question goes out without
+// them. They used to be waited for however long they took, with Stop unable to
+// interrupt. Prices are the point of a price question, so they get longer.
+const EXTRA_CONTEXT_MS = 1400;
+const PRICE_CONTEXT_MS = 3500;
+
+/** `p`, or null after `ms`, or an AbortError the moment Stop is pressed. */
+function bounded(p, ms, signal) {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => { clearTimeout(t); reject(new DOMException('Stopped', 'AbortError')); };
+    const done = (v) => { clearTimeout(t); signal.removeEventListener('abort', onAbort); resolve(v); };
+    const t = setTimeout(() => done(null), ms);
+    if (signal.aborted) { onAbort(); return; }
+    signal.addEventListener('abort', onAbort, { once: true });
+    p.then(done, () => done(null));
+  });
+}
+
+const DATA_URL_RX = /^data:([^;,]+);base64,(.+)$/s;
+/** A question's screenshots, back in the shape the server takes them. */
+const attachmentsOf = (msg) => (msg.images || []).flatMap((img) => {
+  const m = DATA_URL_RX.exec(img.previewUrl || '');
+  return m ? [{ mimeType: m[1], data: m[2] }] : [];
+});
 
 const LEGACY_ERROR_RX = /^(?:System Error: Unable to fetch protocol response\.|\*\*Network Error:\*\* Could not reach the API|\*\*Error:\*\* Failed to connect to Neural Net)/;
 const isLegacyErrorText = (text) => LEGACY_ERROR_RX.test(String(text || ''));
@@ -22,9 +50,8 @@ const isLegacyErrorText = (text) => LEGACY_ERROR_RX.test(String(text || ''));
 export default function useChat(user) {
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [redditActive, setRedditActive] = useState(false);
-  const [wikiActive, setWikiActive] = useState(false);
-  const [webActive, setWebActive] = useState(false);
+  // Live sources for the turn in progress, in the order they came back.
+  const [intel, setIntel] = useState([]);
   const [priceActive, setPriceActive] = useState(false);
   // Retrieval progress for the current turn ('searching', 'scanning-sources',
   // 'reading-image', 'generating'...). null when idle or once tokens flow.
@@ -57,6 +84,9 @@ export default function useChat(user) {
   const abortControllerRef = useRef(null);   // for Stop Response
   const lastMessageRef = useRef('');         // for the double-submit guard
   const lastSentAtRef = useRef(0);
+  // Local message id → saved row id, so "Try again" can replace the saved
+  // answer instead of leaving both in the history.
+  const rowIds = useRef(new Map());
 
   // Depend on user?.id (stable string) instead of the user object reference.
   // Supabase rebuilds the user object on every TOKEN_REFRESHED event (which
@@ -76,6 +106,7 @@ export default function useChat(user) {
         if (!error && data) {
           // Older versions saved their error replies into history; they're
           // not part of anyone's conversation, so don't bring them back.
+          for (const row of data) if (row.id != null) rowIds.current.set(row.id, row.id);
           setMessages(data.filter(msg => !isLegacyErrorText(msg.text)).map(msg => ({
             id: msg.id || Date.now().toString(),
             text: msg.text,
@@ -111,9 +142,7 @@ export default function useChat(user) {
       abortControllerRef.current = null;
     }
     setIsLoading(false);
-    setRedditActive(false);
-    setWikiActive(false);
-    setWebActive(false);
+    setIntel([]);
     setStreamStage(null);
     // Also stops a price lookup still running for this turn from opening
     // the card after the player has stopped it.
@@ -121,11 +150,9 @@ export default function useChat(user) {
   }, [dismissPrice]);
 
   const clearChat = useCallback(async () => {
+    // An answer still on its way would land in the chat just cleared.
+    cancelRequest();
     setMessages([]);
-    setRedditActive(false);
-    setWikiActive(false);
-    setWebActive(false);
-    dismissPrice();
     if (user) {
       // Use Supabase JS client directly — user is authenticated so their JWT
       // is valid. If RLS still blocks, fall back to raw REST with anon key.
@@ -148,7 +175,7 @@ export default function useChat(user) {
         });
       }
     }
-  }, [user, dismissPrice]);
+  }, [user, cancelRequest]);
 
   // /discover folds together what used to be three separate commands
   // (/tip, /redpill, /lore) — each was "fetch a random nugget from Reddit,
@@ -871,6 +898,17 @@ export default function useChat(user) {
     return true;
   };
 
+  /** Save one message to the signed-in player's history. Never in stealth. */
+  const saveMessage = (msg) => {
+    if (!user || stealthMode) return;
+    supabase.from('chat_messages').insert({
+      user_id: user.id, text: msg.text, sender: msg.sender, images: msg.images || [],
+    }).select('id').single().then(({ data, error }) => {
+      if (error) console.error('History sync error:', error);
+      else if (data?.id) rowIds.current.set(msg.id, data.id);
+    });
+  };
+
   const sendMessage = async (text, attachments = []) => {
     // What the model is asked. Usually the same as what the player typed; a
     // command like /missables swaps in a fuller question but the transcript
@@ -883,6 +921,10 @@ export default function useChat(user) {
       if (handled?.prompt) prompt = handled.prompt;
       else if (handled) return;
     }
+
+    // One answer at a time. The buttons are disabled while one is running;
+    // this covers anything that slips through (a key press mid-render).
+    if (abortControllerRef.current) return;
 
     // ── Double-submit guard ────────────────────────────────────────────────
     // Only catches the same text sent twice within a few seconds (a double
@@ -905,6 +947,8 @@ export default function useChat(user) {
       id: Date.now().toString(),
       text,
       sender: 'user',
+      // What was really asked, when it isn't what was typed (/missables).
+      ...(prompt !== text ? { prompt } : {}),
       // Store preview URLs for display (not the raw base64)
       images: attachments.map(a => ({
         previewUrl: `data:${a.mimeType};base64,${a.data}`,
@@ -916,29 +960,57 @@ export default function useChat(user) {
 
     setActiveMessages((prev) => [...prev, userMessage]);
     
-    if (user && !stealthMode) {
-      // Background sync, no await needed here for UX speed
-      supabase.from('chat_messages').insert({
-        user_id: user.id,
-        text: userMessage.text,
-        sender: userMessage.sender,
-        images: userMessage.images
-      }).then(({ error }) => {
-        if (error) console.error("History sync error:", error);
-      });
-    }
+    saveMessage(userMessage);
+    await runTurn({ prompt, attachments, history: activeMessages });
+  };
 
+  /**
+   * Ask for one answer: gather what the browser can, stream the reply in, keep
+   * it. `history` is the conversation before the question.
+   */
+  const runTurn = async ({ prompt, attachments = [], history, fresh = false }) => {
     setIsLoading(true);
-    setRedditActive(false);
-    setWikiActive(false);
-    setWebActive(false);
-    setStreamStage(null);
+    setIntel([]);
+    setStreamStage('starting');
     dismissPrice();
     const priceTurn = priceSeq.current;
 
     // Create a new AbortController for this request
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    const { signal } = controller;
+
+    const aiMessageId = `${Date.now()}-ai`;
+    // Collected here as well as in state: the finished message keeps its feed.
+    let feed = [];
+    let liveMeta = null;
+    let placeholderAdded = false;
+    let answered = false;
+    const noteIntel = (row) => {
+      feed = addIntel(feed, row);
+      setIntel(feed);
+    };
+    const patchAnswer = (patch) => setActiveMessages((prev) => {
+      const idx = prev.findIndex((m) => m.id === aiMessageId);
+      if (idx === -1) return prev;
+      const next = [...prev];
+      next[idx] = { ...next[idx], ...patch };
+      return next;
+    });
+    const pacer = createTextPacer((visible) => {
+      if (!placeholderAdded) {
+        placeholderAdded = true;
+        setStreamStage(null);
+        setActiveMessages((prev) => [...prev, {
+          id: aiMessageId, text: visible, sender: 'ai', images: [], meta: liveMeta, intel: feed, streaming: true,
+        }]);
+        return;
+      }
+      patchAnswer({ text: visible });
+    });
+    // Stop pressed while the last lines are still appearing: the answer is
+    // already here, so show the rest at once instead of trailing on.
+    signal.addEventListener('abort', () => pacer.flush(), { once: true });
 
     try {
       // ─── SPEED OPTIMIZATION ────────────────────────────────────────────
@@ -960,25 +1032,26 @@ export default function useChat(user) {
       // Always run client-side scraping. Scope is handled conversationally by
       // the model itself now — there is no pre-filter here and no refusal gate
       // on the server, so every message gets full context gathering.
-      const [redditResult, wikiResult, priceResult] = await Promise.allSettled([
-        searchReddit(prompt),
-        searchWikis(prompt),
-        priceSubject ? lookupPrice(priceSubject) : Promise.resolve({ game: null }),
+      const [redditResult, wikiResult, priced] = await Promise.all([
+        bounded(searchReddit(prompt), EXTRA_CONTEXT_MS, signal),
+        bounded(searchWikis(prompt), EXTRA_CONTEXT_MS, signal),
+        priceSubject ? bounded(lookupPrice(priceSubject), PRICE_CONTEXT_MS, signal) : null,
       ]);
 
-      if (redditResult.status === 'fulfilled' && redditResult.value) {
-        redditContext = redditResult.value;
-        setRedditActive(true);
+      if (redditResult) {
+        redditContext = redditResult;
+        noteIntel({ source: 'reddit', title: '' });
       }
-      if (wikiResult.status === 'fulfilled' && wikiResult.value) {
-        wikiContext = wikiResult.value;
-        setWikiActive(true);
+      if (wikiResult) {
+        wikiContext = wikiResult;
+        noteIntel({ source: 'fandom-wiki', title: '' });
       }
       // A miss and an unreachable CheapShark both add nothing; only a real
       // hit becomes context for the model and lights up the price card.
-      const pricedGame = priceResult.status === 'fulfilled' ? priceResult.value?.game : null;
+      const pricedGame = priced?.game || null;
       if (pricedGame) {
         priceContext = formatPriceContext([pricedGame]);
+        noteIntel({ source: 'cheapshark', title: pricedGame.title || '' });
         if (priceTurn === priceSeq.current) {
           setPriceData([pricedGame]);
           setPriceActive(true);
@@ -989,60 +1062,31 @@ export default function useChat(user) {
       // Streamed so the retrieval phase (live search, scraping, OCR) shows
       // real progress instead of a blank spinner, and tokens render as they
       // generate rather than after the whole answer completes.
-      const aiMessageId = (Date.now() + 1).toString();
-      let placeholderAdded = false;
-
-      const upsertAiMessage = (patch) => {
-        setActiveMessages((prev) => {
-          const idx = prev.findIndex((m) => m.id === aiMessageId);
-          if (idx === -1) return prev;
-          const next = [...prev];
-          next[idx] = { ...next[idx], ...patch };
-          return next;
-        });
-      };
-
-      const aiResponse = await streamChatResponse(prompt, activeMessages, {
+      const aiResponse = await streamChatResponse(prompt, history, {
         redditContext,
         wikiContext,
         priceContext,
         attachments,
-        signal: controller.signal,
+        signal,
+        fresh,
         ephemeral: stealthMode,
         spoiler: loadSpoilerPrefs(),
         onStage: (stageName, detail) => {
           setStreamStage(detail ? `${stageName}:${detail}` : stageName);
         },
-        onDelta: (chunk) => {
-          if (!placeholderAdded) {
-            placeholderAdded = true;
-            setStreamStage(null);
-            setActiveMessages((prev) => [...prev, {
-              id: aiMessageId, text: chunk, sender: 'ai', images: [], meta: null, streaming: true,
-            }]);
-            return;
-          }
-          setActiveMessages((prev) => {
-            const idx = prev.findIndex((m) => m.id === aiMessageId);
-            if (idx === -1) return prev;
-            const next = [...prev];
-            next[idx] = { ...next[idx], text: next[idx].text + chunk };
-            return next;
-          });
+        onIntel: noteIntel,
+        onMeta: (m) => {
+          liveMeta = { ...(liveMeta || {}), links: m.links || [], game: m.game || null };
+          if (placeholderAdded) patchAnswer({ meta: liveMeta });
         },
-        onReset: () => {
-          if (!placeholderAdded) return;
-          setActiveMessages((prev) => prev.map((m) => (m.id === aiMessageId ? { ...m, text: '' } : m)));
-        },
+        onDelta: pacer.push,
+        onReset: pacer.reset,
       });
 
+      // Let the last lines finish appearing before the final text replaces them.
+      await pacer.drain();
+      pacer.stop();
       setStreamStage(null);
-
-      // Light up the Web Intel badge if the edge function's omni / pulse pipeline
-      // pulled in live web-search results for this turn.
-      if (aiResponse.meta?.sources?.includes?.('web-search')) {
-        setWebActive(true);
-      }
 
       // Spoiler Shield: the server spotted "I just beat Margit" in this turn.
       // Remember it on this device so the next session starts shielded too.
@@ -1075,13 +1119,14 @@ export default function useChat(user) {
         sender: 'ai',
         images: aiImages,
         meta: aiResponse.meta || null,
+        intel: feed,
       };
 
       // The server post-processes the full response (follow-up chips,
       // uncertainty scrubbing), so the final text supersedes the streamed
       // deltas. Replace in place when we streamed; append when we didn't.
       if (placeholderAdded) {
-        upsertAiMessage({ ...aiMessage, streaming: false });
+        patchAnswer({ ...aiMessage, streaming: false });
       } else {
         setActiveMessages((prev) => [...prev, aiMessage]);
       }
@@ -1089,15 +1134,10 @@ export default function useChat(user) {
       // Error and rate-limit replies are about this moment, not the
       // conversation — saving them put "try again" notes into history.
       const transient = aiResponse.meta?.error || aiResponse.meta?.rateLimited;
-      if (user && !stealthMode && !transient) {
-        supabase.from('chat_messages').insert({
-          user_id: user.id,
-          text: aiMessage.text,
-          sender: aiMessage.sender,
-          images: aiMessage.images
-        }).then();
-      }
+      if (!transient) saveMessage(aiMessage);
+      answered = !transient;
     } catch (error) {
+      const partialText = pacer.flush();
       // Whatever streamed before a Stop or a failure stays readable, but it's
       // no longer in progress. Left marked as streaming, it kept the live
       // region busy and the spoiler guard in its mid-stream mode for good.
@@ -1107,7 +1147,9 @@ export default function useChat(user) {
 
       // AbortError = user clicked Stop — don't show any error message
       if (error.name === 'AbortError') {
-        console.info('Request cancelled by user.');
+        // Kept like any answer: the question was saved, and coming back to it
+        // with nothing under it looked like the reply had been lost.
+        if (partialText.trim().length >= 40) saveMessage({ id: aiMessageId, text: partialText, sender: 'ai' });
         return;
       }
       console.error(error);
@@ -1115,14 +1157,43 @@ export default function useChat(user) {
       // Not saved to history (see above), and marked so it can't be shared.
       setActiveMessages((prev) => [...prev, {
         id: (Date.now() + 1).toString(),
-        text: "**That answer didn't come through.** Send your question again — if it keeps happening, the service may be busy for a minute.",
+        text: "**The connection dropped.** Try again; if it keeps happening, give it a minute.",
         sender: 'ai',
         images: [],
         meta: { error: true },
       }]);
     } finally {
-      abortControllerRef.current = null;
-      setIsLoading(false);
+      // After Stop and a quick new question, this turn is no longer the current
+      // one and must not end the new one. (Stop clears the loading state itself.)
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+        setIsLoading(false);
+      }
+    }
+    return answered;
+  };
+
+  /** Ask the question behind an answer again and replace the answer. */
+  const retryAnswer = async (answerId) => {
+    if (abortControllerRef.current || isLoading) return;
+    const at = activeMessages.findIndex((m) => m.id === answerId);
+    let q = at - 1;
+    while (q >= 0 && activeMessages[q].sender !== 'user') q--;
+    if (at < 0 || q < 0) return;
+    const question = activeMessages[q];
+    const dropped = activeMessages.slice(q + 1);
+    setActiveMessages(activeMessages.slice(0, q + 1));
+    const answered = await runTurn({
+      prompt: question.prompt || question.text,
+      attachments: attachmentsOf(question),
+      history: activeMessages.slice(0, q),
+      fresh: true,
+    });
+    // The saved answer goes only once a new one has replaced it.
+    const ids = dropped.map((m) => rowIds.current.get(m.id)).filter((id) => id != null);
+    if (answered && user && !stealthMode && ids.length) {
+      const { error } = await supabase.from('chat_messages').delete().eq('user_id', user.id).in('id', ids);
+      if (error) console.error('History sync error:', error);
     }
   };
 
@@ -1136,9 +1207,8 @@ export default function useChat(user) {
     sendMessage,
     cancelRequest,
     clearChat,
-    redditActive,
-    wikiActive,
-    webActive,
+    intel,
+    retryAnswer,
     priceActive,
     priceData,
     dismissPrice,
