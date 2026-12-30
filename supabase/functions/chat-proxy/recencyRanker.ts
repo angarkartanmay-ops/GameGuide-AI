@@ -4,6 +4,8 @@
 export interface RankableBlock {
   source: string;             // 'official-api' | 'official-news' | 'wikipedia' | 'rss' | 'web-search' | 'reddit' | ...
   text: string;
+  /** Headline alone, for showing to the reader. */
+  title?: string;
   url?: string;
   publishedISO?: string;
   baseAuthority: number;      // 1-10

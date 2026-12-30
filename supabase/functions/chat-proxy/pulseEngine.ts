@@ -29,6 +29,16 @@ interface PulseResult {
 }
 
 const PULSE_MAX_QUERIES = 2;
+const OFFICIAL_WAIT_MS = 3000;
+
+/** Whatever `p` gives within `ms`, else nothing. */
+function withLimit<T>(p: Promise<T[]>, ms: number): Promise<T[]> {
+  return new Promise(resolve => {
+    const t = setTimeout(() => resolve([]), ms);
+    p.then(v => { clearTimeout(t); resolve(v); }, () => { clearTimeout(t); resolve([]); });
+  });
+}
+
 const PULSE_CACHE = new Map<string, { ts: number; result: PulseResult }>();
 const PULSE_TTL_MS = 8 * 60 * 1000; // 8 min (reduced from 10 for fresher data)
 
@@ -78,10 +88,11 @@ export async function runPulse(
 
   // ── Stage 1: Official source (highest authority) ─────────────────────
   const official = findOfficial(game);
+  let officialPromise: Promise<RankableBlock[]> = Promise.resolve([]);
   if (official) {
-    const officialBlocks = await fetchOfficial(official);
-    blocks.push(...officialBlocks);
-    if (officialBlocks.length) sourcesUsed.push(`official:${official.game}`);
+    // Runs alongside the web search below, not before it: a slow official
+    // page used to push the search past the turn's deadline.
+    officialPromise = withLimit(fetchOfficial(official), OFFICIAL_WAIT_MS);
   }
 
   // ── Stage 2: Aggressive multi-angle web search ──────────────────────
@@ -141,6 +152,10 @@ export async function runPulse(
     uniqueQueries.slice(0, PULSE_MAX_QUERIES).map(q => multiWebSearch(q, 6, isTemporal))
   );
 
+  const officialBlocks = await officialPromise;
+  blocks.push(...officialBlocks);
+  if (official && officialBlocks.length) sourcesUsed.push(`official:${official.game}`);
+
   // Collect all hits, dedup by URL
   const seenUrls = new Set<string>();
   for (const result of searchResults) {
@@ -150,6 +165,7 @@ export async function runPulse(
       seenUrls.add(h.url);
       blocks.push({
         source: 'web-search',
+        title: h.title,
         text: `${h.title} — ${h.snippet}`,
         url: h.url,
         publishedISO: h.publishedISO,
@@ -256,6 +272,7 @@ async function fetchOfficial(src: OfficialSource): Promise<RankableBlock[]> {
           for (const it of items) {
             out.push({
               source: 'official-news',
+              title: it.title,
               text: `${it.title}\n${it.description.slice(0, 400)}`,
               url: it.link,
               publishedISO: it.pubDate,

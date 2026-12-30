@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Paperclip } from 'lucide-react';
+import { Compass, MapPin, Paperclip, Tag } from 'lucide-react';
+import TrendingFeed from './TrendingFeed';
 import { buildShelf, loadRecentGames, coverUrl } from '../../utils/recentGames';
 import { loadSpoilerPrefs } from '../../utils/spoilerPrefs';
 import { resolveGameArt } from '../../utils/gameArt';
@@ -43,17 +44,21 @@ export default function EmptyState({ onAsk, onDraft, onAttach, stealthMode }) {
 
   return (
     <section className="cx-empty" aria-labelledby="cx-empty-title">
-      <h2 id="cx-empty-title" className="cx-empty__title">What are you <em>playing</em>?</h2>
+      <div className="cx-empty__top">
+      <div className="cx-empty__lead">
+      <h2 id="cx-empty-title" className="cx-empty__title">What are you playing?</h2>
       <p className="cx-empty__lede">
         Ask about builds, bosses, patches or prices. Tell me where you are and I&apos;ll keep everything past it hidden.
       </p>
 
       <FollowUpChips followUps={SAMPLE_QUESTIONS} onChipClick={onDraft} label="Try asking" />
 
-      <div className="cx-shelf-head">
-        <span>{shelf.some((g) => g.progress) ? 'Pick up where you left off' : 'Start with a game'}</span>
-        <span className="cx-overline__rule" aria-hidden="true" />
       </div>
+      {/* Not in Stealth: it promises no lookups beyond the question itself. */}
+      {!stealthMode && <TrendingFeed onAsk={onAsk} />}
+      </div>
+
+      <h3 className="cx-sub">{shelf.some((g) => g.progress) ? 'Pick up where you left off' : 'Start with a game'}</h3>
       <ul className="cx-shelf">
         {shelf.map((g) => (
           <li key={g.key}>
@@ -75,48 +80,18 @@ export default function EmptyState({ onAsk, onDraft, onAttach, stealthMode }) {
         ))}
       </ul>
 
-      <div className="cx-shelf-head">
-        <span>Commands</span>
-        <span className="cx-overline__rule" aria-hidden="true" />
-      </div>
-      <ul className="cx-cmds">
+      <ul className="cx-cmds" aria-label="Quick actions">
         {/* The question only a progress-aware guide can answer safely. With a
             saved position it runs straight away for that game; otherwise it
             waits for the player to name one. */}
         <li>
-          <button
-            type="button"
-            className="cx-cmd"
-            onClick={() => (lastProgress ? onAsk(`/missables ${lastProgress.name}`) : onDraft('/missables '))}
-          >
-            <code className="cx-cmd__trigger"><span className="cx-cmd__slash">/</span>missables</code>
-            <span className="cx-cmd__desc">
-              {lastProgress ? `What you can still miss in ${lastProgress.name}` : 'What you can still miss, spoiler-free'}
-            </span>
-            <ArrowRight size={15} aria-hidden="true" className="cx-cmd__go" />
+          <button type="button" className="cx-cmd" onClick={() => (lastProgress ? onAsk(`/missables ${lastProgress.name}`) : onDraft('/missables '))}>
+            <Compass size={16} aria-hidden="true" />{lastProgress ? `What can I still miss in ${lastProgress.name}?` : 'Check missables'}
           </button>
         </li>
-        <li>
-          <button type="button" className="cx-cmd" onClick={() => onDraft('/price ')}>
-            <code className="cx-cmd__trigger"><span className="cx-cmd__slash">/</span>price</code>
-            <span className="cx-cmd__desc">The best price across PC stores</span>
-            <ArrowRight size={15} aria-hidden="true" className="cx-cmd__go" />
-          </button>
-        </li>
-        <li>
-          <button type="button" className="cx-cmd" onClick={() => onDraft('/progress ')}>
-            <code className="cx-cmd__trigger"><span className="cx-cmd__slash">/</span>progress</code>
-            <span className="cx-cmd__desc">Say where you are. Nothing past it is shown</span>
-            <ArrowRight size={15} aria-hidden="true" className="cx-cmd__go" />
-          </button>
-        </li>
-        <li>
-          <button type="button" className="cx-cmd" onClick={onAttach}>
-            <span className="cx-cmd__trigger"><Paperclip size={14} aria-hidden="true" />image</span>
-            <span className="cx-cmd__desc">Read a screenshot, up to 3 at once</span>
-            <ArrowRight size={15} aria-hidden="true" className="cx-cmd__go" />
-          </button>
-        </li>
+        <li><button type="button" className="cx-cmd" onClick={() => onDraft('/price ')}><Tag size={16} aria-hidden="true" />Find the best price</button></li>
+        <li><button type="button" className="cx-cmd" onClick={() => onDraft('/progress ')}><MapPin size={16} aria-hidden="true" />Set where I am</button></li>
+        <li><button type="button" className="cx-cmd" onClick={onAttach}><Paperclip size={16} aria-hidden="true" />Read a screenshot</button></li>
       </ul>
     </section>
   );

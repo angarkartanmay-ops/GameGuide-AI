@@ -4,11 +4,12 @@
 // Retrieval runs before the first token exists, so the wait is several seconds
 // of nothing. Naming the stage turns a blank spinner into visible progress.
 export const STAGE_COPY = {
+  'starting': 'On it…',
   'searching': 'Searching live sources…',
   'scanning-sources': 'Reading wikis, patch notes and community threads…',
   'reading-image': 'Reading your screenshot…',
   'identifying-game': 'Identifying the game…',
-  'generating': 'Thinking…',
+  'generating': 'Working out the play…',
   'deep': 'Thinking in depth…',
   'streaming': 'Writing…',
 };

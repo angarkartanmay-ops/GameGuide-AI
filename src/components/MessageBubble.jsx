@@ -1,9 +1,12 @@
-import React, { createContext, memo, useContext, useId, useMemo, useState } from 'react';
+import React, { createContext, memo, useContext, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Check, ChevronDown, Copy, Share2, Shield } from 'lucide-react';
+import { Check, Copy, CornerDownRight, RotateCcw, Share2, Shield } from 'lucide-react';
+import BrandMark from './BrandMark';
+import SourceStrip from './codex/SourceStrip';
 import FollowUpChips, { parseFollowUps } from './FollowUpChips';
 import { toSpoilerMarkdown, SPOILER_HREF } from '../utils/spoilerText';
+import { cleanLinks, citedNumber, linkCitations, stripCitations } from '../utils/sources';
 import { track } from '../utils/analytics';
 // Shared with the edge function so both apply exactly the same rule.
 import { guardStreaming } from '../../supabase/functions/chat-proxy/spoilerGuard.ts';
@@ -111,6 +114,18 @@ function MarkdownRow({ children, ...rest }) {
   return <tr role="row" {...rest}>{labelled}</tr>;
 }
 
+/** The pages an answer cites, for the [2] markers inside its text. */
+const CitedLinks = createContext([]);
+
+function Citation({ n }) {
+  const link = useContext(CitedLinks).find((l) => l.n === n);
+  if (!link) return null;
+  const label = link.title ? `${link.title}, ${link.host}` : link.host;
+  return (
+    <a className="cx-cite" href={link.url} title={label} aria-label={`Source ${n}: ${label}`} target="_blank" rel="noopener noreferrer nofollow ugc">{n}</a>
+  );
+}
+
 const MARKDOWN_COMPONENTS = {
   table: MarkdownTable,
   tr: MarkdownRow,
@@ -120,27 +135,14 @@ const MARKDOWN_COMPONENTS = {
   th: (p) => <th role="columnheader" {...domProps(p)}>{p.children}</th>,
   a(props) {
     if (props.href === SPOILER_HREF) return <Spoiler>{props.children}</Spoiler>;
+    const cited = citedNumber(props.href);
+    if (cited) return <Citation n={cited} />;
     // react-markdown passes its AST `node`; it must not reach the DOM.
     const rest = { ...props };
     delete rest.node;
     // nofollow/ugc: answers (and especially shared ones) aren't our editorial links.
     return <a {...rest} target="_blank" rel="noopener noreferrer nofollow ugc" />;
   },
-};
-
-const SOURCE_LABELS = {
-  'supercell-api': 'Official Supercell API',
-  'wikipedia': 'Wikipedia (live revision)',
-  'steam-news': 'Steam official news',
-  'youtube': 'YouTube (recent uploads)',
-  'rss': 'Gaming news (IGN, Polygon and others)',
-  'fandom-wiki': 'Fandom wiki',
-  'reddit': 'Reddit (live threads)',
-  'cheapshark': 'CheapShark (current prices)',
-  'official-api': 'Official game API',
-  'official-news': 'Official news page',
-  'web-search': 'Live web search',
-  'agentic-websearch': 'Live web search',
 };
 
 // Browsers refuse to open a data: URL as a top-level page, so the old
@@ -151,6 +153,9 @@ async function openImage(url) {
     window.open(target, '_blank', 'noopener');
   } catch { /* nothing to open */ }
 }
+
+// "TechWizard" → "Tech Wizard".
+const spaced = (name) => name.replace(/([a-z])([A-Z])/g, '$1 $2');
 
 function MessageImages({ images, isUser }) {
   return (
@@ -171,12 +176,12 @@ function MessageImages({ images, isUser }) {
 }
 
 /**
- * Copy / Share under a finished answer. Share builds a spoiler-safe link
+ * Copy, Share and Try again under a finished answer. Share builds a spoiler-safe link
  * (the answer travels in the link, /share/<payload>; nothing is stored) and uses the
  * phone share sheet where there is one, the clipboard otherwise. If the
  * clipboard is blocked, the link is shown to copy by hand.
  */
-function AnswerActions({ text, copyText, question, game, sources }) {
+function AnswerActions({ text, copyText, question, game, sources, onRetry }) {
   const [state, setState] = useState('idle'); // idle | working | copied | linked | manual
   const [manualUrl, setManualUrl] = useState('');
 
@@ -199,7 +204,7 @@ function AnswerActions({ text, copyText, question, game, sources }) {
     let url;
     try {
       const { buildShareUrl } = await import('../utils/share');
-      url = await buildShareUrl({ q: question || '', a: text, g: game || null, s: sources || [] });
+      url = await buildShareUrl({ q: question || '', a: stripCitations(text), g: game || null, s: sources || [] });
     } catch {
       settle('idle');
       return;
@@ -242,6 +247,11 @@ function AnswerActions({ text, copyText, question, game, sources }) {
         {state === 'linked' ? <Check size={13} aria-hidden="true" /> : <Share2 size={13} aria-hidden="true" />}
         {state === 'linked' ? 'Link copied' : 'Share'}
       </button>
+      {onRetry && (
+        <button type="button" className="cx-action" onClick={onRetry} title="Throw this answer away and write a new one">
+          <RotateCcw size={14} aria-hidden="true" />Try again
+        </button>
+      )}
       {state === 'manual' && (
         <input
           className="cx-action__link"
@@ -257,10 +267,14 @@ function AnswerActions({ text, copyText, question, game, sources }) {
   );
 }
 
-function MessageBubble({ message, question = '', onFollowUpClick, followUpsDisabled = false, actions = true }) {
+/**
+ * `onRetry` (newest answer only) asks the same question again; `onFollowUpClick`
+ * sends a follow-up, including "keep going" on an answer that ran out of room.
+ */
+function MessageBubble({ message, question = '', onFollowUpClick, onRetry, followUpsDisabled = false, actions = true }) {
   const isUser = message.sender === 'user';
-  const [sourcesOpen, setSourcesOpen] = useState(false);
-  const sourcesId = useId();
+  const rawLinks = message.meta?.links;
+  const links = useMemo(() => cleanLinks(rawLinks), [rawLinks]);
 
   // Mid-stream the server's spoiler guard hasn't run yet (it runs on the final
   // text), so apply its passes here: a name the reply already hid stays
@@ -276,7 +290,7 @@ function MessageBubble({ message, question = '', onFollowUpClick, followUpsDisab
   if (isUser) {
     return (
       <div className="cx-entry cx-entry--user">
-        <span className="cx-label">You</span>
+        <span className="sr-only">You asked</span>
         <div className="cx-query">
           {hasImages && <MessageImages images={message.images} isUser />}
           {cleanText && <p>{cleanText}</p>}
@@ -295,67 +309,78 @@ function MessageBubble({ message, question = '', onFollowUpClick, followUpsDisab
   // overline read "GameGuide · GameGuide".
   const persona = meta?.persona && !/^gameguide$/i.test(meta.persona) ? meta.persona : null;
 
+  const canRetry = !!onRetry && !streaming && !message.isCommand;
+  // Sources with no page to open (game data, prices, a shared answer's list):
+  // while the answer is still being written, whatever the feed has so far.
+  const linked = new Set(links.map((l) => l.source));
+  const others = links.length === 0 && message.intel?.length
+    ? message.intel
+    : uniqueSources.filter((src) => !linked.has(src) && src !== 'web-search').map((source) => ({ source }));
+
   // Spoiler Shield: what it held back, shown under the answer.
   const shield = meta?.spoiler;
   const shieldLabel = shield?.active
     ? (shield.mode === 'progress' && shield.progress
         ? `Hidden past: ${shield.progress}`
         : shield.mode === 'unknown'
-          ? 'Spoiler Shield on — tell me where you are'
+          ? 'Spoiler Shield is on. Tell me where you are'
           : null)
     : null;
 
   return (
     <article className={`cx-entry cx-entry--ai${message.isCommand ? ' is-command' : ''}`} aria-busy={streaming || undefined}>
-      <div className="cx-overline">
-        <span className="cx-mark" aria-hidden="true" />
-        <span>{persona ? `GameGuide · ${persona}` : 'GameGuide'}</span>
-        <span className="cx-overline__rule" aria-hidden="true" />
+      <div className="cx-by">
+        <BrandMark size={20} className={`cx-by__mark${streaming ? ' is-live' : ''}`} />
+        <span className="cx-by__name">{persona ? spaced(persona) : 'GameGuide'}</span>
       </div>
+
+      {!message.isCommand && <SourceStrip links={links} others={others} hiddenTitles={links.length > 0 && links.every((l) => !l.title)} />}
 
       {hasImages && <MessageImages images={message.images} isUser={false} />}
 
       <div className="cx-prose">
-        <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
-          {toSpoilerMarkdown(cleanText)}
-        </ReactMarkdown>
+        <CitedLinks.Provider value={links}>
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
+            {toSpoilerMarkdown(message.isCommand ? cleanText : linkCitations(cleanText, links))}
+          </ReactMarkdown>
+        </CitedLinks.Provider>
       </div>
 
-      {meta && (shieldLabel || meta.vision || meta.cached || uniqueSources.length > 0) && (
+      {canRetry && message.meta?.error && (
+        <div className="cx-actions">
+          <button type="button" className="cx-action is-primary" onClick={() => onRetry(message.id)}>
+            <RotateCcw size={14} aria-hidden="true" />Try again
+          </button>
+        </div>
+      )}
+      {!streaming && actions && (meta?.truncated || meta?.partial) && (
+        <div className="cx-cut">
+          <span>{meta.partial ? 'You stopped this answer.' : 'This answer ran out of room.'}</span>
+          <button type="button" className="cx-action is-primary" onClick={() => onFollowUpClick('Keep going from where you stopped.')} disabled={followUpsDisabled}>
+            <CornerDownRight size={14} aria-hidden="true" />Keep going
+          </button>
+          {canRetry && meta.partial && (
+            <button type="button" className="cx-action" onClick={() => onRetry(message.id)}><RotateCcw size={14} aria-hidden="true" />Start over</button>
+          )}
+        </div>
+      )}
+
+      {meta && (shieldLabel || meta.vision) && (
         <div className="cx-meta">
           {shieldLabel && (
             <span className="cx-chip is-accent" title="Spoiler Shield: nothing past this point is shown unless you reveal it">
               <Shield size={12} aria-hidden="true" />{shieldLabel}
             </span>
           )}
-          {meta.vision && <span className="cx-chip" title="Screenshot analysis">Vision</span>}
-          {meta.cached && <span className="cx-chip" title="Served from a recent identical answer">Cached</span>}
-          {uniqueSources.length > 0 && (
-            <button
-              type="button"
-              className="cx-chip cx-chip--button"
-              aria-expanded={sourcesOpen}
-              aria-controls={sourcesId}
-              onClick={() => setSourcesOpen(o => !o)}
-            >
-              {uniqueSources.length} live source{uniqueSources.length > 1 ? 's' : ''}
-              <ChevronDown size={12} aria-hidden="true" className={sourcesOpen ? 'is-flipped' : undefined} />
-            </button>
-          )}
+          {meta.vision && <span className="cx-chip">Read from your screenshot</span>}
         </div>
-      )}
-      {sourcesOpen && (
-        <ol className="cx-sources" id={sourcesId} aria-label="Live data used in this answer">
-          {uniqueSources.map((src, i) => (
-            <li key={src}><span className="cx-sources__n">{i + 1}</span>{SOURCE_LABELS[src] || src}</li>
-          ))}
-        </ol>
       )}
 
       {shareable && (
         <AnswerActions
           text={message.text}
-          copyText={cleanText}
+          copyText={stripCitations(cleanText)}
+          onRetry={canRetry ? () => onRetry(message.id) : null}
           question={question}
           game={meta?.game}
           sources={uniqueSources}

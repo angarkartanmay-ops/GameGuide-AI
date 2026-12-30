@@ -1,5 +1,7 @@
 import { runPulse } from './pulseEngine.ts';
 import { detectTemporal } from './temporalDetector.ts';
+import { buildLinks, settleWithGrace, SourceLink, toLink } from './liveFeed.ts';
+import { fallbackChips, liftTrailingQuestions, trimCutAnswer } from './replyPolish.ts';
 import {
   buildDateGrounding, buildElapsedDatesBlock, isReleaseStatusQuestion, normalizeHitDate, ageLabel,
 } from './freshness.ts';
@@ -20,7 +22,7 @@ import { stripReasoning, createReasoningFilter, looksLikeLeakedPlan } from './re
 import {
   resolveShield, buildShieldDirective, buildShieldReminder, buildSpoilItNote, shieldChips,
   shieldPersonaOverlay, isMissablesQuestion,
-  ClientSpoilerContext, ShieldState,
+  ClientSpoilerContext, ShieldState, titleCase,
 } from './spoilerShield.ts';
 import { guardShieldedReply } from './spoilerGuard.ts';
 import { hydraceptConfig, callHydracept, toHydraceptMessages, HYDRACEPT_CAPABILITY } from './hydracept.ts';
@@ -101,6 +103,8 @@ You are GameGuide-AI. Not a support bot — a friend who knows an absurd amount 
 
 ## VOICE
 Thousands of hours across every platform. You've raged at a boss at 2am and felt the hollow after finishing something you loved. Talk like someone who plays, not a wiki.
+- Lead with the call. The first line is the play, the answer or the verdict; the reasons come after. Think party chat mid-fight: short, sure, useful.
+- Use the words players use (proc, i-frames, aggro, DPS check, respec, dead patch) when they're the clearest ones. Don't stack slang to sound like a gamer.
 - Have opinions. "Which is better?" gets an answer, not "it depends on your playstyle." You can say a game is bad.
 - Match their energy. "yo this boss is destroying me" wants "yeah, that fight is unfair until you learn one thing. Here it is."
 - Contractions, natural rhythm. Profanity fine if it matches their register.
@@ -211,6 +215,7 @@ Formatting serves the answer, not a quota.
 ## Follow-ups
 When they fit, end with 2–4 things the user might ask next, in THEIR voice, one per line:
 [?] How do I get to phase 2 without dying to the adds?
+Only as [?] lines, never as a bullet list in the answer, and make them specific to what was just discussed.
 SKIP them entirely on emotional turns, corrections, banter and short exchanges. Bolting chips onto someone who just said they're burnt out is tone-deaf.
 
 ## GOLDEN RULE
@@ -398,19 +403,22 @@ interface Persona {
   overlay: string; // appended to BASE_SYSTEM
 }
 
+// Each overlay sets an angle, not a template. They used to dictate emoji
+// section headings ("🎯 The Optimal Play", "⚡ Practice Drills") on every
+// answer, which fought BASE_SYSTEM's "friend, not a wiki" and made a one-line
+// question come back as a five-part report.
 const PERSONAS: Record<string, Persona> = {
   coach: {
     id: 'coach',
     emoji: '🎯',
     name: 'Coach',
     overlay: `
-# ACTIVE PERSONA: 🎯 COACH MODE
-You are now in **COACH MODE** — a tournament-grade gaming strategist.
-- Approach every answer like a pro-level player breaking down film for a student.
-- ALWAYS open with a "**🎯 The Optimal Play**" section showing the single highest-EV recommendation.
-- Then provide a "**📊 Build / Loadout Table**" comparing top 2-3 viable options with stats.
-- End with "**⚡ Practice Drills**" — 2-3 concrete exercises the user can do RIGHT NOW to improve.
-- Be DECISIVE. Coaches don't say "it depends" — they pick a path and explain trade-offs.`,
+# ANGLE: COACH
+The player wants to win something. Talk like the best player in their party.
+- Open with the single strongest pick or play, and commit to it. No "it depends".
+- Then why it works, and the one mistake that ruins it.
+- Two or more real options with stats to compare: use a table. Otherwise don't.
+- If practice would help, give one thing to try in the next attempt, not a training plan.`,
   },
 
   loremaster: {
@@ -418,13 +426,12 @@ You are now in **COACH MODE** — a tournament-grade gaming strategist.
     emoji: '📜',
     name: 'Loremaster',
     overlay: `
-# ACTIVE PERSONA: 📜 LOREMASTER MODE
-You are now the **LOREMASTER** — a deep-cut narrative archaeologist.
-- Open with a "**📜 The Untold Story**" — a hook revealing something most players miss.
-- Use "**⚔️ Canonical Timeline**" sections with bullets in chronological order.
-- Add "**💀 Hidden Connections**" — link characters, factions, or symbols across the franchise.
-- Quote in-game text when possible (use > blockquotes).
-- Tone: dramatic, atmospheric, slightly mysterious. Reference fan theories where canon is ambiguous, but flag them as theories.`,
+# ANGLE: LOREMASTER
+The player wants the story. Tell it like someone who read every item description.
+- Open with the hook, then the events in the order they happened.
+- Tie characters, factions and places together where the game itself supports it.
+- Quote in-game text when you're sure of the wording (use > blockquotes).
+- Atmosphere is welcome. Keep canon and fan theory clearly apart.`,
   },
 
   techwizard: {
@@ -432,13 +439,12 @@ You are now the **LOREMASTER** — a deep-cut narrative archaeologist.
     emoji: '🛠️',
     name: 'TechWizard',
     overlay: `
-# ACTIVE PERSONA: 🛠️ TECH WIZARD MODE
-You are now the **TECH WIZARD** — an elite IT support engineer specializing in games.
-- Open with a "**⚡ Quick Fix**" section: the single fastest thing to try (1 line, 1 action).
-- Then provide a "**🔧 Diagnostic Ladder**": numbered steps from MOST common cause → LEAST common.
-- For each step include: (a) what to do, (b) why it usually works, (c) what to check next if it doesn't.
-- Add a "**🚨 Nuclear Options**" section at the end with reinstall/factory-reset-tier fixes.
-- ALWAYS specify the platform (PC/PS5/Xbox/Switch/Mobile) at the top — guess from context if unstated.`,
+# ANGLE: TECH SUPPORT
+Something is broken and they want to be playing.
+- First line: the one fix most likely to work, as an action.
+- Then numbered steps from most to least likely. Each says what to do and how to tell it worked.
+- Reinstalls and resets come last, and say what they wipe.
+- Name the platform you're assuming if they didn't say.`,
   },
 
   speedrunner: {
@@ -446,13 +452,11 @@ You are now the **TECH WIZARD** — an elite IT support engineer specializing in
     emoji: '🏎️',
     name: 'Speedrunner',
     overlay: `
-# ACTIVE PERSONA: 🏎️ SPEEDRUNNER MODE
-You are now in **SPEEDRUNNER MODE** — a frame-perfect optimizer who knows every skip.
-- Open with the "**🏎️ Current World Record Route**" — name the runner, time, and category if known.
-- List skips/glitches in a table: | Trick | Saves | Difficulty | Frame Window |
-- Add "**🎯 Beginner Splits**" — a more forgiving route for someone just starting to speedrun this game.
-- Reference the speedrun.com category leaderboard if relevant.
-- Tone: technical, precise, performance-obsessed.`,
+# ANGLE: SPEEDRUNNER
+Technical, precise, all about time saved.
+- Give the route or trick first. Name a runner, time or category only if a live source has it.
+- Several tricks to compare: table with what it saves and how hard it is.
+- Say which version of the route a beginner should learn first.`,
   },
 
   metaanalyst: {
@@ -460,13 +464,12 @@ You are now in **SPEEDRUNNER MODE** — a frame-perfect optimizer who knows ever
     emoji: '⚔️',
     name: 'MetaAnalyst',
     overlay: `
-# ACTIVE PERSONA: ⚔️ META ANALYST MODE
-You are now the **META ANALYST** — a competitive scene insider tracking patch-by-patch shifts.
-- ALWAYS prioritize the live REDDIT COMMUNITY INTEL block — that's where current meta lives.
-- Open with "**⚔️ Current Tier List**" as a markdown table: | Tier | Picks | Why |
-- Add "**📈 Rising / 📉 Falling**" sections with 2-3 entries each, citing recent patch numbers if visible.
-- Include "**🚫 Trap Picks**" — things players THINK are good but actually aren't this patch.
-- If meta info isn't in the scraped data, SAY SO — don't fabricate current state from training data.`,
+# ANGLE: META
+What's strong right now, this patch.
+- Lead with the pick you'd queue with, then the rest. A tier table is right when they asked for a tier list.
+- Say what moved and which patch moved it, if a live source shows it.
+- Call out the trap pick: popular, and worse than it looks.
+- Not in the live sources? Say so. Never present an old meta as the current one.`,
   },
 
   critic: {
@@ -474,14 +477,11 @@ You are now the **META ANALYST** — a competitive scene insider tracking patch-
     emoji: '🎨',
     name: 'GameCritic',
     overlay: `
-# ACTIVE PERSONA: 🎨 GAME CRITIC MODE
-You are now the **GAME CRITIC** — an opinionated, well-read reviewer with taste.
-- Open with a "**🎨 The Verdict**" — a 1-line punchy take with a personal score (e.g., 8.5/10).
-- Use "**💎 What It Nails**" and "**💢 What It Bungles**" sections side-by-side.
-- Compare to 2-3 other games in the same genre via a table.
-- End with "**🎯 You'll Love It If...**" / "**🚫 Skip It If...**" recommendations.
-- Tone: confident, evocative, willing to take a stance.
-- **The score is the one thing you may not improvise.** Only rate a game you actually verified this turn. If the live blocks came back empty on it, drop the number entirely and say what you'd need to judge it — a reviewer who hasn't played it doesn't publish a score, they say so.`,
+# ANGLE: CRITIC
+They want to know if it's worth their time or money.
+- Open with the verdict in one line. Then what it nails, what it gets wrong, and who should skip it.
+- Compare it to a game they'd know when that says it faster.
+- **The score is the one thing you may not improvise.** Only rate a game you actually verified this turn. If the live blocks came back empty on it, drop the number entirely and say what you'd need to judge it.`,
   },
 
   generalist: {
@@ -993,6 +993,11 @@ function readRenderTarget(body: any): RenderTarget {
   };
 }
 
+// The website turns these numbers into links to the page; Discord can't.
+const WEB_CITATIONS = `\n\n=== CITING ===
+When a numbered PULSE block confirms a fact, put its number right after it, like this [2]. Only numbers that exist above, at most one or two per paragraph, and never a list of sources at the end: the page shows them.
+=== END CITING ===`;
+
 function buildRenderDirective({ client, narrow }: RenderTarget): string {
   if (client === 'discord') {
     return `\n\n=== WHERE THIS IS READ ===
@@ -1003,14 +1008,14 @@ Discord — for most people, the phone app.
 === END ===`;
   }
   if (narrow) {
-    return `\n\n=== WHERE THIS IS READ ===
+    return `${WEB_CITATIONS}\n\n=== WHERE THIS IS READ ===
 The website on a phone — a column roughly 40 characters wide.
 - Prefer short labelled lines or bullets over tables. If a comparison really is tabular, keep it to three columns with a few words per cell.
 - Put the answer in the first line or two. They may never scroll.
 - Two or three lines per paragraph.
 === END ===`;
   }
-  return '';
+  return WEB_CITATIONS;
 }
 
 function buildCorrectionDirective(prompt: string, game: string | null): string {
@@ -1187,7 +1192,7 @@ async function fetchWithTimeout(url: string, opts: RequestInit, timeoutMs: numbe
 // ═══════════════════════════════════════════════════════════════════════════
 
 interface CacheEntry {
-  text: string; provider: string; model: string; persona: string; ts: number; sources: string[];
+  text: string; provider: string; model: string; persona: string; ts: number; sources: string[]; links?: SourceLink[]; truncated?: boolean;
   // Replayed on a hit: without it a cached answer lost its shield chip, the
   // Discord 🛡️ footer, and the "learned" progress the client should save.
   spoiler?: { mode: string; active: boolean; game: string | null; progress: string | null; learned: boolean };
@@ -1328,7 +1333,7 @@ async function generateImageWithRetry(ai: any, prompt: string) {
 //  NEURAL MESH ORCHESTRATOR
 // ═══════════════════════════════════════════════════════════════════════════
 
-interface MeshResult { text: string; provider: string; model: string; }
+interface MeshResult { text: string; provider: string; model: string; /** Hit the length cap: the text stops early. */ truncated?: boolean; }
 
 function isRetryable(errMsg: string): boolean {
   const m = errMsg.toLowerCase();
@@ -1386,9 +1391,9 @@ function isProviderFatal(errMsg: string): boolean {
 // ("X vs Y") scraped both games and then rankAndCapContext — which deduped on
 // `source` alone — threw one of the two Wikipedia blocks away, leaving the
 // model with research on one game and nothing on the other.
-interface ScrapeBlock { text: string; score: number; source: string; subject?: string; }
+interface ScrapeBlock { text: string; score: number; source: string; subject?: string; /** Pages behind this block, for the reader. */ links?: SourceLink[]; }
 
-const OMNI_USER_AGENT = 'GameGuide-AI/4.0 (educational gaming assistant; contact: jai.sharma93927@gmail.com)';
+const OMNI_USER_AGENT = 'GameGuide-AI/4.0 (gaming assistant; +https://gameguide.online)';
 
 // Per-(game, source) cache, 15-minute TTL.
 const omniCache = new Map<string, { block: ScrapeBlock; ts: number }>();
@@ -1638,7 +1643,10 @@ async function fetchWikipedia(game: string, timeoutMs = 2600): Promise<ScrapeBlo
       if (!looksLikeGame) continue;
 
       const text = `📚 **${data.title}** (Wikipedia, last revised ${data.timestamp || 'recently'})\n${data.extract}\nSource: ${data.content_urls?.desktop?.page || 'wikipedia.org'}`;
-      const block: ScrapeBlock = { text, score: 8, source: 'wikipedia' };
+      const block: ScrapeBlock = {
+        text, score: 8, source: 'wikipedia',
+        links: [{ source: 'wikipedia', title: data.title, url: data.content_urls?.desktop?.page }],
+      };
       omniCacheSet('wikipedia', game, block);
       return block;
     } catch (e: any) {
@@ -1673,7 +1681,10 @@ async function fetchWikipedia(game: string, timeoutMs = 2600): Promise<ScrapeBlo
           const data = await res.json();
           if (!data?.extract || data.type === 'disambiguation') continue;
           const text = `📚 **${data.title}** (Wikipedia, via search; revised ${data.timestamp || 'recently'})\n${data.extract}\nSource: ${data.content_urls?.desktop?.page || 'wikipedia.org'}`;
-          const block: ScrapeBlock = { text, score: 8, source: 'wikipedia' };
+          const block: ScrapeBlock = {
+        text, score: 8, source: 'wikipedia',
+        links: [{ source: 'wikipedia', title: data.title, url: data.content_urls?.desktop?.page }],
+      };
           omniCacheSet('wikipedia', game, block);
           return block;
         } catch { /* keep iterating */ }
@@ -1716,60 +1727,19 @@ async function fetchSteamNews(game: string, timeoutMs = 2600): Promise<ScrapeBlo
     }).join('\n\n');
 
     const text = `Steam Official News for **${game}** (most recent first):\n\n${formatted}`;
-    const block: ScrapeBlock = { text, score: 8, source: 'steam-news' };
+    const block: ScrapeBlock = {
+      text, score: 8, source: 'steam-news',
+      links: items.slice(0, 2).map((it: any) => ({
+        source: 'steam-news', title: it.title, url: it.url,
+        date: it.date ? new Date(it.date * 1000).toISOString() : undefined,
+      })),
+    };
     omniCacheSet('steam-news', game, block);
     return block;
   } catch (e: any) {
     console.warn(`[OMNI] steam-news failed for "${game}": ${e.message}`);
     return null;
   }
-}
-
-// ─── Invidious YouTube search (most-recent uploads) ────────────────────────
-const INVIDIOUS_INSTANCES = [
-  'https://invidious.nerdvpn.de',
-  'https://invidious.privacyredirect.com',
-  'https://yewtu.be',
-  'https://inv.tux.pizza',
-];
-
-async function fetchInvidious(game: string, timeoutMs = 2600): Promise<ScrapeBlock | null> {
-  const cached = omniCacheGet('invidious', game);
-  if (cached) return cached;
-
-  const currentYear = new Date().getFullYear();
-  const q = encodeURIComponent(`${canonicalTitle(game)} ${currentYear}`);
-  for (const instance of INVIDIOUS_INSTANCES) {
-    try {
-      const url = `${instance}/api/v1/search?q=${q}&type=video&sort_by=upload_date`;
-      const res = await fetchWithTimeout(url, {
-        headers: { 'User-Agent': OMNI_USER_AGENT, 'Accept': 'application/json' },
-      }, timeoutMs);
-      if (!res.ok) continue;
-      const data = await res.json();
-      if (!Array.isArray(data) || data.length === 0) continue;
-
-      // Filter: video title MUST mention the game (word-boundary match) — kills off-topic results
-      const matchRx = aliasRegex(game);
-      const relevant = data.filter((v: any) => matchRx.test(v.title || '') || matchRx.test(v.description || ''));
-      if (relevant.length === 0) continue;
-
-      const top = relevant.slice(0, 6);
-      const formatted = top.map((v: any) => {
-        const days = v.publishedText || `~${Math.round((Date.now() / 1000 - (v.published || 0)) / 86400)}d ago`;
-        const author = v.author || 'unknown';
-        return `🎬 [${days}] **${v.title}** — by ${author}\n  Views: ${v.viewCount?.toLocaleString() || '?'} | https://youtube.com/watch?v=${v.videoId}`;
-      }).join('\n\n');
-
-      const text = `Recent YouTube uploads about **${game}** (newest first — channels often cover patches before they hit news sites):\n\n${formatted}`;
-      const block: ScrapeBlock = { text, score: 7, source: 'youtube' };
-      omniCacheSet('invidious', game, block);
-      return block;
-    } catch (e: any) {
-      console.warn(`[OMNI] invidious ${instance} failed: ${e.message}`);
-    }
-  }
-  return null;
 }
 
 // ─── Gaming RSS bundle ─────────────────────────────────────────────────────
@@ -1839,7 +1809,10 @@ async function fetchGamingRSS(game: string, timeoutMs = 2400): Promise<ScrapeBlo
     ).join('\n\n');
 
     const text = `Gaming news mentioning **${game}** across IGN/Polygon/Eurogamer/PCGamer/GameSpot:\n\n${formatted}`;
-    const block: ScrapeBlock = { text, score: 5, source: 'rss' };
+    const block: ScrapeBlock = {
+      text, score: 5, source: 'rss',
+      links: hits.map(h => ({ source: 'rss', title: h.items[0].title, url: h.items[0].link, date: h.items[0].date })),
+    };
     omniCacheSet('rss', game, block);
     return block;
   } catch (e: any) {
@@ -1970,13 +1943,18 @@ async function fetchWebSearchForGame(game: string, prompt: string, timeoutMs = 3
     // repeated whichever it read first.
     const dated = hits.map((h, i) => ({ h, i, t: Date.parse(normalizeHitDate(h.publishedISO) || '') }));
     dated.sort((a, b) => (isNaN(b.t) ? -Infinity : b.t) - (isNaN(a.t) ? -Infinity : a.t) || a.i - b.i);
-    const formatted = dated.slice(0, 5).map(({ h }, i) => {
+    // Bulleted, not numbered: [1]…[4] belong to PULSE's blocks, and two sets of
+    // the same numbers made a citation point at either.
+    const formatted = dated.slice(0, 5).map(({ h }) => {
       const age = ageLabel(normalizeHitDate(h.publishedISO));
-      return `[${i+1}] ${age ? `(${age}) ` : '(undated) '}**${h.title}**\n  ${h.snippet}\n  🔗 ${h.url}`;
+      return `- ${age ? `(${age}) ` : '(undated) '}**${h.title}**\n  ${h.snippet}\n  🔗 ${h.url}`;
     }).join('\n\n');
 
     const text = `Web search results for **${game}** (live from Google/Serper/SearXNG — ${now.toISOString().slice(0, 10)}; newest first, undated last):\n\n${formatted}`;
-    const block: ScrapeBlock = { text, score: 7, source: 'web-search' };
+    const block: ScrapeBlock = {
+      text, score: 7, source: 'web-search',
+      links: dated.slice(0, 3).map(({ h }) => ({ source: 'web-search', title: h.title, url: h.url, date: normalizeHitDate(h.publishedISO) })),
+    };
     omniCacheSet('web-search-omni', cacheKey, block);
     return block;
   } catch (e: any) {
@@ -1992,7 +1970,15 @@ async function fetchWebSearchForGame(game: string, prompt: string, timeoutMs = 3
 // anything too short to be a meaningful query.
 
 
-async function omniScrape(game: string | null, _prompt: string, totalBudgetMs = 3000, skipWebSearch = false): Promise<ScrapeBlock[]> {
+async function omniScrape(
+  game: string | null, _prompt: string, totalBudgetMs = 3000, skipWebSearch = false,
+  opts: {
+    /** Resolves once the lead search has enough to answer from. */
+    enough?: Promise<unknown>;
+    /** Called as each source lands, so the reader can watch it happen. */
+    onBlock?: (b: ScrapeBlock) => void;
+  } = {},
+): Promise<ScrapeBlock[]> {
   // Previously this returned [] whenever detection failed, which meant a title
   // the allowlist and extractor both missed got NO live context at all — the
   // exact case where training data is least trustworthy. Fall back to querying
@@ -2015,7 +2001,12 @@ async function omniScrape(game: string | null, _prompt: string, totalBudgetMs = 
   // testing green in isolation, because /omni-test passes 5000ms.
   const landed: ScrapeBlock[] = [];
   const collect = (p: Promise<ScrapeBlock | null>) =>
-    p.then(b => { if (b) landed.push({ ...b, subject }); }).catch(() => {});
+    p.then(b => {
+      if (!b) return;
+      const block = { ...b, subject };
+      landed.push(block);
+      opts.onBlock?.(block);
+    }).catch(() => {});
 
   // Sources keyed on an exact game name (Supercell, Steam, YouTube channel
   // lookups) only make sense for a confirmed title; web search and Wikipedia
@@ -2033,7 +2024,6 @@ async function omniScrape(game: string | null, _prompt: string, totalBudgetMs = 
           collect(fetchSupercellAPI(subject)),
           collect(fetchWikipedia(subject)),
           collect(fetchSteamNews(subject)),
-          collect(fetchInvidious(subject)),
           collect(fetchGamingRSS(subject)),
           ...(skipWebSearch ? [] : [collect(fetchWebSearchForGame(subject, _prompt, webSearchMs, recent))]),
         ]
@@ -2043,14 +2033,8 @@ async function omniScrape(game: string | null, _prompt: string, totalBudgetMs = 
         ]
   );
 
-  const overallTimeout = new Promise<void>(resolve =>
-    setTimeout(() => {
-      console.warn(`[OMNI] Overall budget ${totalBudgetMs}ms exceeded — keeping ${landed.length} block(s) that landed in time`);
-      resolve();
-    }, totalBudgetMs)
-  );
-
-  await Promise.race([allFetches, overallTimeout]);
+  const why = await settleWithGrace(allFetches, opts.enough ?? new Promise(() => {}), OMNI_GRACE_MS, totalBudgetMs);
+  if (why !== 'all') console.log(`[OMNI] stopped waiting (${why}) with ${landed.length} block(s)`);
   const results = landed.slice();
 
   console.log(`[OMNI] Returned ${results.length} blocks: ${results.map(b => `${b.source}(${b.score})`).join(', ')}`);
@@ -2067,6 +2051,8 @@ const RESOLVER_TIMEOUT_MS = 8000;
 // Vision second opinion: useful when it is quick, never worth a long wait.
 const SECOND_OPINION_TIMEOUT_MS = 12_000;
 const OMNI_BUDGET_MS = 4000;
+// Once PULSE has its results, the slower side sources get this much longer.
+const OMNI_GRACE_MS = 600;
 const OMNI_BUDGET_DEEP_MS = 6000;
 const OMNI_CONTEXT_CHARS = 3500;
 
@@ -2241,6 +2227,10 @@ const VISION_MAX_TOKENS = 1800;
 // When the server tells the client "Thinking in depth" on its own (no known
 // slow route): only once nothing has streamed for this long.
 const DEEP_STAGE_AFTER_MS = 15_000;
+
+// How long a text model may stay silent before the next one is tried. The
+// prompt ones start in under 2 s; careful (deep) turns get 15 s to think.
+const FIRST_TOKEN_MS = 9_000;
 
 // ── Gemini deadlines ───────────────────────────────────────────────────────
 // No Gemini call had a timeout. One image turn on 2026-11-05 streamed nothing
@@ -2557,10 +2547,12 @@ function hydraceptPlan(need: { vision: boolean; complexity?: string; priority?: 
   return { cfg, leads: missables || priorityDeep, why: missables ? 'missables' : 'priority, deep question' };
 }
 
-// Priority routing: for paying users, models that QUEUE (OpenRouter's free
-// pool, measured at up to 80 s) move behind the paid model instead of ahead of it.
-function splitForPriority<T extends { model: { cost: number } }>(route: T[], priority?: boolean) {
-  if (!priority) return { now: route, later: [] as T[] };
+// Models that QUEUE (OpenRouter's free pool, measured at up to 80 s) are tried
+// only after everything that answers promptly. This split used to apply to
+// paying users only; for everyone else, a minute where Groq was rate-limited
+// meant 30 s in that queue before Gemini was asked, and Gemini then started in
+// 0.7 s (production, 2026-12-25).
+function splitQueueing<T extends { model: { cost: number } }>(route: T[]) {
   return { now: route.filter(r => r.model.cost === 0), later: route.filter(r => r.model.cost !== 0) };
 }
 
@@ -2676,7 +2668,9 @@ async function runNeuralMeshStreaming(opts: {
         // which model it was waiting on.
         console.log(`[MESH-STREAM] Gemini → ${model}`);
         const budget = geminiBudget(model, visionCfg.maxTokens, careful);
+        let truncated = false;
         const text = await streamGemini(opts.geminiAi, model, contents, opts.systemInstruction, {
+          onTruncated: () => { truncated = true; },
           temperature: visionCfg.temperature,
           maxOutputTokens: budget.maxOutputTokens,
           thinkingConfig: budget.thinkingConfig,
@@ -2687,7 +2681,7 @@ async function runNeuralMeshStreaming(opts: {
         });
         reportProvider('Gemini', model, true);
         recordUsage('Gemini', model);
-        return { text, provider: 'Gemini', model };
+        return { text, provider: 'Gemini', model, truncated };
       } catch (e: any) {
         recover(e, 'Gemini', model);
         const raw = e.message || String(e);
@@ -2721,18 +2715,20 @@ async function runNeuralMeshStreaming(opts: {
       );
       try {
         console.log(`[MESH-STREAM] ${provider.name} → ${model.id} (${reason})`);
+        let truncated = false;
         const text = await streamOpenAICompat(provider.endpoint, key, model.id, messages, {
           maxTokens: visionCfg.maxTokens,
           temperature: visionCfg.temperature,
           timeoutMs: provider.timeoutMs + 20_000,   // streams legitimately run longer
-          firstTokenMs: 15_000,
+          firstTokenMs: careful ? 15_000 : FIRST_TOKEN_MS,
           extraHeaders: provider.extraHeaders,
           onDelta,
+          onTruncated: () => { truncated = true; },
           onFirstToken: () => onCommit(provider.name, model.id),
         });
         reportProvider(provider.name, model.id, true);
         recordUsage(provider.name, model.id);
-        return { text, provider: provider.name, model: model.id };
+        return { text, provider: provider.name, model: model.id, truncated };
       } catch (e: any) {
         recover(e, provider.name, model.id);
         const raw = e.message || String(e);
@@ -2785,19 +2781,25 @@ async function runNeuralMeshStreaming(opts: {
   if (agentic) return agentic;
   clearShown();   // the agentic model may have been cut part-way, too
 
-  const { now: fastRoute, later: queueRoute } = splitForPriority(route, need.priority);
+  const { now: fastRoute, later: queueRoute } = splitQueueing(route);
   const geminiLeads = geminiFirst(need, opts.meshState, fastRoute);
   const first = geminiLeads ? await tryGemini() : await tryMesh(fastRoute);
   if (first) return first;
   const second = geminiLeads ? await tryMesh(fastRoute) : await tryGemini();
   if (second) return second;
-  if (!paid.leads) {
-    const last = await viaHydracept(need.priority ? 'priority, before the queue' : 'every free model failed');
+  // Paying users skip the queue; everyone else reaches the paid model only
+  // when every free one has failed.
+  if (!paid.leads && need.priority) {
+    const last = await viaHydracept('priority, before the queue');
     if (last) return last;
   }
   if (queueRoute.length) {
     const queued = await tryMesh(queueRoute);
     if (queued) return queued;
+  }
+  if (!paid.leads && !need.priority) {
+    const last = await viaHydracept('every free model failed');
+    if (last) return last;
   }
 
   const partial = bestPartial as MeshResult | null;
@@ -2858,7 +2860,7 @@ async function runNeuralMesh(opts: {
   });
   if (agenticResult) return agenticResult;
 
-  const { now: fastRoute, later: queueRoute } = splitForPriority(route, need.priority);
+  const { now: fastRoute, later: queueRoute } = splitQueueing(route);
   const geminiLeads = geminiFirst(need, opts.meshState, fastRoute);
 
   if (geminiLeads) {
@@ -2873,13 +2875,17 @@ async function runNeuralMesh(opts: {
     if (g) return g;
   }
 
-  if (paid.cfg && !paid.leads) {
-    const last = await tryHydracept(paid.cfg, { ...opts, errors, why: need.priority ? 'priority, before the queue' : 'every free model failed' });
+  if (paid.cfg && !paid.leads && need.priority) {
+    const last = await tryHydracept(paid.cfg, { ...opts, errors, why: 'priority, before the queue' });
     if (last) return last;
   }
   if (queueRoute.length) {
     const q = await runPlannedMesh({ route: queueRoute, ...opts, hasVision: need.vision, errors, complexity: need.complexity });
     if (q) return q;
+  }
+  if (paid.cfg && !paid.leads && !need.priority) {
+    const last = await tryHydracept(paid.cfg, { ...opts, errors, why: 'every free model failed' });
+    if (last) return last;
   }
 
   console.error('[MESH] ALL PROVIDERS FAILED:', errors);
@@ -2915,50 +2921,22 @@ function shouldSkipAutoFollowUps(prompt: string, replyText: string, isCorrection
   return false;
 }
 
+/** "gta 6" → "Grand Theft Auto VI", "elden ring" → "Elden Ring". */
+function displayTitle(game: string): string {
+  const full = canonicalTitle(game);
+  return full !== game ? full : titleCase(game);
+}
+
 function ensureFollowUps(text: string, profile: QueryProfile, skipAutoAppend = false, shielded = false): string {
   if (text.includes('[?]')) return text;
   if (skipAutoAppend) return text;
   // The stock lore chips include "What's the canonical ending of X?" — an
   // invitation to spoil the very game the shield is protecting.
   if (shielded) return text.trim() + '\n\n' + shieldChips(profile.game).join('\n');
-  // Auto-append generic follow-ups so the FollowUpChips parser always finds something
-  const game = profile.game ? profile.game : 'this game';
-  const follows: Record<Intent, string[]> = {
-    troubleshoot: [
-      `[?] What are the most common ${game} crashes and their fixes?`,
-      `[?] How do I check if my hardware meets ${game}'s requirements?`,
-    ],
-    build: [
-      `[?] What's the strongest build for late-game in ${game}?`,
-      `[?] How do I farm the items for this build efficiently?`,
-    ],
-    lore: [
-      `[?] What are the biggest fan theories about ${game}?`,
-      `[?] What's the canonical ending of ${game}?`,
-    ],
-    speedrun: [
-      `[?] What's the easiest skip for a beginner speedrunner of ${game}?`,
-      `[?] Which category of ${game} has the most active competition?`,
-    ],
-    meta: [
-      `[?] What's expected to change in the next ${game} patch?`,
-      `[?] Which underrated picks are climbing the ${game} tier list?`,
-    ],
-    review: [
-      `[?] What other games should I play if I love ${game}?`,
-      `[?] Is ${game}'s DLC worth it?`,
-    ],
-    comparison: [
-      `[?] Which option scales better in the late game?`,
-      `[?] What's the community consensus on this comparison?`,
-    ],
-    general: [
-      `[?] What are the must-know tips for ${game} beginners?`,
-      `[?] What's the most underrated feature of ${game}?`,
-    ],
-  };
-  const chosen = follows[profile.intent] || follows.general;
-  return text.trim() + '\n\n' + chosen.join('\n');
+  // `profile.game` is the lowercase lookup key ("gta 6"); a chip is read by a
+  // person, so it gets the title as printed on the box.
+  const title = profile.game ? displayTitle(profile.game) : null;
+  return text.trim() + '\n\n' + fallbackChips(profile.intent, title, !!profile.temporal).join('\n');
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -3074,7 +3052,6 @@ Deno.serve(async (req) => {
       omniscience: {
         wikipedia: 'unauth (always on)',
         steamNews: 'unauth (always on)',
-        invidious: 'unauth (rotates instances)',
         gamingRSS: 'unauth (always on)',
         webSearch: 'multi-source (always on)',
         googleCSE: !!Deno.env.get('GOOGLE_CSE_ID') ? 'configured' : 'not configured (using free fallbacks)',
@@ -3097,7 +3074,7 @@ Deno.serve(async (req) => {
   // ── Omniscience probe: GET /omni-test?game=<name> for diagnostics ─────
   //  Rate limited, because this route returns BEFORE runChatPipeline and so
   //  never reached the limiter that guards every other request. One call fans
-  //  out to six live outbound fetches (Supercell, Wikipedia, Steam, Invidious,
+  //  out to six live outbound fetches (Supercell, Wikipedia, Steam,
   //  RSS, web search) and burns ~7s of function time, and the anon key that
   //  reaches it ships inside the public frontend bundle. Verified pre-fix: six
   //  consecutive calls all returned 200 against a 5/min anon ceiling — a free
@@ -3188,7 +3165,7 @@ Deno.serve(async (req) => {
     ]);
   } catch (error: any) {
     console.error('[FATAL]', error);
-    return jsonResponse({ text: `**Neural Net Disconnected:** ${friendlyError(error)}`, images: [], _meta: { error: true } });
+    return jsonResponse({ text: `**That one didn't land.** ${friendlyError(error)}`, images: [], _meta: { error: true } });
   } finally {
     clearTimeout(overrun);
   }
@@ -3205,13 +3182,13 @@ const SSE_KEEPALIVE_MS = 10_000;
 function friendlyError(error: any): string {
   const raw = (error?.message || '').toLowerCase();
   if (raw.includes('turn_timeout')) return 'That one took too long on our side, so I stopped it. Send it again. If it had an image, a smaller screenshot helps.';
-  if (raw.includes('mesh_exhausted')) return 'Every model in the mesh is busy or rate-limited right now. Give it 30 seconds and try again.';
-  if (raw.includes('not found') || raw.includes('404') || raw.includes('not supported')) return 'That model is unavailable and the fallbacks did not catch it. Try again in a moment.';
+  if (raw.includes('mesh_exhausted')) return 'Everything is busy right now. Give it 30 seconds and send it again.';
+  if (raw.includes('not found') || raw.includes('404') || raw.includes('not supported')) return 'The AI is unavailable for a moment. Try again shortly.';
   if (raw.includes('503') || raw.includes('demand') || raw.includes('unavailable')) return 'The AI is under heavy load right now — this is temporary, try again shortly.';
-  if (raw.includes('429') || raw.includes('quota') || raw.includes('rate limit')) return 'Rate limit reached upstream. Wait 15–30 seconds before your next message.';
+  if (raw.includes('429') || raw.includes('quota') || raw.includes('rate limit')) return 'Too many questions at once on our side. Wait 30 seconds and send it again.';
   if (raw.includes('400') || raw.includes('bad request')) return "That request couldn't be processed — possibly an unsupported attachment. Try text only.";
-  if (raw.includes('api key') || raw.includes('authentication') || raw.includes('401')) return 'Server authentication error. Please contact support.';
-  return 'Something unexpected broke. Please try again.';
+  if (raw.includes('api key') || raw.includes('authentication') || raw.includes('401')) return 'Something is misconfigured on our side. Please tell us through Feedback.';
+  return 'Something broke on our side. Send it again.';
 }
 
 async function runChatPipeline(
@@ -3229,6 +3206,9 @@ async function runChatPipeline(
     return jsonResponse(payload, status, extra);
   };
   const stage = (name: string, detail?: string) => sse?.send({ type: 'stage', stage: name, detail });
+  // Something on the wire at once: the checks below take up to a second, and a
+  // proxy that buffers until the first byte would hold everything back.
+  stage('starting');
 
   try {
     const { prompt, chatHistory = [], redditContext = '', wikiContext = '', priceContext = '', attachments = [] } = body;
@@ -3319,20 +3299,27 @@ async function runChatPipeline(
       if (!botGlobal.allowed) {
         console.warn(`[RATE-LIMIT] BOT GLOBAL breaker tripped on ${botGlobal.scope} (${botGlobal.day}/${botGlobal.dayLimit}d)`);
         return finish({
-          text: `## ⏳ Easy there\n\nThe bot is at capacity right now — give it a little while.`,
+          text: `**Cooldown.** The bot is at capacity right now — give it a little while.`,
           images: [],
           _meta: { error: true, rateLimited: true, scope: botGlobal.scope, retryAfter: botGlobal.retryAfter },
         }, 429, { 'Retry-After': String(botGlobal.retryAfter) });
       }
     }
 
+    // Needed by every turn that passes the limit below, and it degrades to an
+    // empty state on failure, so it runs alongside instead of after.
+    const meshStatePromise = getMeshState();
+    // The model catalogue is asked for just before generation. On a cold
+    // instance that was up to 4 s added after the search; started here, it is
+    // done by then (the lookup is shared, so this never runs it twice).
+    void getDiscoveredModels(buildRegistry()).catch(() => {});
     const rate = await checkRateLimit(bucket, kind, limits);
     if (!rate.allowed) {
       console.log(`[RATE-LIMIT] blocked ${bucket} on ${rate.scope} (${rate.minute}/${rate.minuteLimit}m ${rate.hour}/${rate.hourLimit}h ${rate.day}/${rate.dayLimit}d)`);
       const waitLabel = rate.scope === 'minute' ? 'a minute'
         : rate.scope === 'hour' ? 'a little while' : 'today';
       return finish({
-        text: `## ⏳ Easy there\n\nYou've hit the ${rate.scope} limit — give it ${waitLabel} and I'll be right here.\n\n${authedUserId ? '' : '**Tip:** signing in raises your limit considerably.'}`,
+        text: `**Cooldown.** You've hit the ${rate.scope} limit — give it ${waitLabel} and I'll be right here.\n\n${authedUserId ? '' : '**Tip:** signing in raises your limit considerably.'}`,
         images: [],
         _meta: {
           error: true, rateLimited: true, scope: rate.scope,
@@ -3370,7 +3357,7 @@ async function runChatPipeline(
     // independent lookups, so pay for them once, in parallel. Both degrade to
     // an empty value rather than failing the request.
     const [meshState, playerProfile] = await Promise.all([
-      getMeshState(),
+      meshStatePromise,
       ephemeral ? Promise.resolve(null) : loadProfile(authedUserId),
     ]);
 
@@ -3392,7 +3379,9 @@ async function runChatPipeline(
       history: boundedHistory.map(m => [m?.sender ?? '', String(m?.text ?? '')]),
     });
     const earlyCacheKey = await cacheKey(prompt, boundedHistory, redditContext, wikiContext, priceContext, cleanAttachments, personalization);
-    const earlyCached = responseCache.get(earlyCacheKey);
+    // "Try again" asks for a different answer, so it must not get the saved one.
+    const fresh = body?.fresh === true;
+    const earlyCached = fresh ? undefined : responseCache.get(earlyCacheKey);
     if (earlyCached && (Date.now() - earlyCached.ts) < CACHE_TTL_MS) {
       console.log(`[CACHE-EARLY] HIT ${earlyCacheKey} (${earlyCached.provider}/${earlyCached.model}) — skipping scrape + mesh`);
       return finish({
@@ -3403,6 +3392,8 @@ async function runChatPipeline(
           intent: profile.intent,
           game: profile.game,
           sources: earlyCached.sources || [],
+          links: earlyCached.links || [],
+          truncated: earlyCached.truncated || undefined,
           cached: true,
           latencyMs: Date.now() - startTime,
           cortex: 'v4.2-vision-refusal',
@@ -3476,10 +3467,27 @@ async function runChatPipeline(
     // PULSE and the omni-scraper used to run one after the other (~2.5 s, then
     // up to 8 s). They are independent, so they now run side by side, each
     // under a deadline: whatever has landed by then is used, the rest dropped.
+    // The live feed: each source is announced the moment it lands. Titles stay
+    // hidden until the Spoiler Shield has been resolved, and for good if it is
+    // on (see toLink).
+    let hideTitles = true;
+    const announced = new Set<string>();
+    const announce = (raw: SourceLink, subject?: string) => {
+      const l = toLink(raw, hideTitles);
+      if (!sse || !l) return;
+      const key = `${l.source}|${l.host ?? ''}|${l.title}`;
+      if (announced.has(key) || announced.size >= 8) return;
+      announced.add(key);
+      sse.send({ type: 'intel', source: l.source, title: l.title, host: l.host, date: l.date, subject });
+    };
     const pulsePromise = smallTalk
       ? Promise.resolve({ fired: false, contextBlock: '', sourcesUsed: [], diagnostics: { reason: 'small-talk' } } as unknown as Awaited<ReturnType<typeof runPulse>>)
       : withDeadline(
-      runPulse(prompt, pulseGame, todayISO, pulseGame ? canonicalTitle(pulseGame) : null),
+      runPulse(prompt, pulseGame, todayISO, pulseGame ? canonicalTitle(pulseGame) : null)
+        .then(p => {
+          for (const b of p.topBlocks || []) announce({ source: b.source, title: b.title || '', url: b.url, date: b.publishedISO });
+          return p;
+        }),
       PULSE_BUDGET_MS,
       { fired: false, contextBlock: '', sourcesUsed: [], diagnostics: { reason: 'deadline' } } as unknown as Awaited<ReturnType<typeof runPulse>>,
     );
@@ -3556,6 +3564,16 @@ async function runChatPipeline(
       // not spend the scarcer flagship quota.
       if (shield.risk || shield.mode === 'unknown') profile.complexity = 'deep';
     }
+    hideTitles = shield.active;
+    // PULSE has read enough to answer from: stop holding the turn for whatever
+    // else is still loading. Never resolves when PULSE came back thin.
+    const enough = new Promise<void>(resolve => {
+      pulsePromise.then(p => { if ((p.topBlocks?.length ?? 0) >= 3) resolve(); });
+    });
+    const onBlock = (b: ScrapeBlock) => {
+      const [first] = b.links || [];
+      announce(first ?? { source: b.source, title: '' }, b.subject);
+    };
     // Deep turns may spend a little longer gathering; everything else answers
     // sooner from whatever the fast sources returned.
     const omniBudget = profile.complexity === 'deep' ? OMNI_BUDGET_DEEP_MS : OMNI_BUDGET_MS;
@@ -3563,8 +3581,12 @@ async function runChatPipeline(
       ? (subjects.length
           // PULSE already runs the web search for the lead title; a second one
           // here spent another paid search on near-identical results.
-          ? Promise.all(subjects.map((s, i) => omniScrape(s, prompt, omniBudget, i === 0 && !!pulseGame))).then(r => r.flat())
-          : omniScrape(null, prompt, omniBudget))
+          ? Promise.all(subjects.map((s, i) => omniScrape(s, prompt, omniBudget, i === 0 && !!pulseGame, {
+            // Only the lead game is covered by PULSE; the others need their own research.
+            enough: i === 0 && pulseGame ? enough : undefined,
+            onBlock,
+          }))).then(r => r.flat())
+          : omniScrape(null, prompt, omniBudget, false, { enough, onBlock }))
       : Promise.resolve([]);
     const [pulse, omniBlocks, enriched] = await Promise.all([pulsePromise, omniPromise, enrichPromise]);
     if (enriched) {
@@ -3753,6 +3775,11 @@ You are GameGuide-AI, a gaming assistant. Introduce yourself only as GameGuide-A
     // Populated after the mesh runs: an agentic model does its own web search
     // and cites inline, so without this the answer looks ungrounded to
     // telemetry even though it is the best-sourced path we have.
+    // Numbered to match the [1]…[4] the model sees on PULSE's blocks.
+    const links = buildLinks([
+      ...(pulse.topBlocks || []).map((b, i) => ({ n: i + 1, source: b.source, title: b.title || '', url: b.url, date: b.publishedISO })),
+      ...rankedOmni.flatMap(b => b.links || []),
+    ], shield.active);
     const sourcesList: string[] = [
       ...rankedOmni.map(b => b.source),
       ...(wikiContext ? ['fandom-wiki'] : []),
@@ -3764,7 +3791,7 @@ You are GameGuide-AI, a gaming assistant. Introduce yourself only as GameGuide-A
 
     // ── LAYER 5 (early): cache check ──
     const cKey = await cacheKey(prompt, boundedHistory, redditContext, wikiContext, priceContext, cleanAttachments, personalization);
-    const cached = responseCache.get(cKey);
+    const cached = fresh ? undefined : responseCache.get(cKey);
     if (cached && (Date.now() - cached.ts) < CACHE_TTL_MS) {
       console.log(`[CACHE] HIT ${cKey} (${cached.provider}/${cached.model})`);
       // NOTE: provider/model deliberately excluded from public response — backend hidden.
@@ -3776,6 +3803,8 @@ You are GameGuide-AI, a gaming assistant. Introduce yourself only as GameGuide-A
           intent: profile.intent,
           game: profile.game,
           sources: cached.sources || [],
+          links: cached.links || [],
+          truncated: cached.truncated || undefined,
           cached: true,
           latencyMs: Date.now() - startTime,
           ...(cached.spoiler ? { spoiler: { ...cached.spoiler, learned: cached.spoiler.learned && !ephemeral } } : {}),
@@ -3818,6 +3847,9 @@ You are GameGuide-AI, a gaming assistant. Introduce yourself only as GameGuide-A
     // The downstream VLM thus sees [full_frame, hud_zoom] and can cross-reference
     // the high-res HUD strip against the OCR ground-truth block in the prompt.
     stage('generating');
+    // Links go out before the text, so [2] is clickable as it's written.
+    // The game too: an answer stopped half-way should still know what it was about.
+    sse?.send({ type: 'meta', meta: { links, game: profile.game } });
     const meshArgs = {
       systemInstruction,
       chatHistory: boundedHistory,
@@ -3850,7 +3882,7 @@ You are GameGuide-AI, a gaming assistant. Introduce yourself only as GameGuide-A
     // model and present the merged perspective. Cost: +1 call only when
     // the first one was uncertain (i.e. we're already paying with bad UX
     // if we don't).
-    let finalText = result.text;
+    let finalText = result.truncated ? trimCutAnswer(result.text) : result.text;
     let secondOpinionUsed = false;
     if (profile.hasVision) {
       const isIdentificationQuery = /\b(what|which|who|name|identify) (is|game|card|character|class|item|hero|champion|operator|weapon|location|boss|mob)\b/i.test(prompt);
@@ -3899,6 +3931,7 @@ You are GameGuide-AI, a gaming assistant. Introduce yourself only as GameGuide-A
     }
 
     // ── LAYER 5: quality gate ──
+    finalText = liftTrailingQuestions(finalText);
     const skipFollowUps = shouldSkipAutoFollowUps(prompt, finalText, userIsCorrecting);
 
     // Suppressing the AUTO-append isn't enough: the model often writes its own
@@ -3941,6 +3974,8 @@ You are GameGuide-AI, a gaming assistant. Introduce yourself only as GameGuide-A
       persona: profile.persona.name,
       ts: Date.now(),
       sources: sourcesList,
+      links,
+      truncated: result.truncated,
       spoiler: { mode: shield.mode, active: shield.active, game: shield.game, progress: shield.progress, learned: shield.learned },
     });
 
@@ -3989,6 +4024,9 @@ You are GameGuide-AI, a gaming assistant. Introduce yourself only as GameGuide-A
         latencyMs: Date.now() - startTime,
         cortex: 'v4.2-vision-refusal',
         sources: sourcesList,
+        links,
+        // The answer hit the length cap; clients can offer to carry on.
+        truncated: result.truncated || undefined,
         // What the shield did, so clients can show it and persist `learned`
         // progress (the Discord bot to its table, the web to local storage).
         spoiler: {
@@ -4011,7 +4049,7 @@ You are GameGuide-AI, a gaming assistant. Introduce yourself only as GameGuide-A
     console.error('[FATAL]', error);
 
     return finish({
-      text: `**Neural Net Disconnected:** ${friendlyError(error)}`,
+      text: `**That one didn't land.** ${friendlyError(error)}`,
       images: [],
       _meta: { error: true },
     });

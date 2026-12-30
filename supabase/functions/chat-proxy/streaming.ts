@@ -23,6 +23,8 @@ import { createReasoningFilter, looksLikeLeakedPlan, stripReasoning } from './re
 
 export type SseEvent =
   | { type: 'stage'; stage: string; detail?: string }
+  /** One live source that just came back, for the research feed. */
+  | { type: 'intel'; source: string; title: string; host?: string; date?: string; subject?: string }
   | { type: 'meta'; meta: Record<string, unknown> }
   | { type: 'delta'; text: string }
   | { type: 'final'; text: string; meta?: Record<string, unknown> }
@@ -126,6 +128,8 @@ export async function streamOpenAICompat(
     extraHeaders?: Record<string, string>;
     onDelta: (text: string) => void;
     onFirstToken?: () => void;
+    /** The model hit its length cap: the text is real but stops early. */
+    onTruncated?: () => void;
     signal?: AbortSignal;
     /**
      * Give up if nothing visible has arrived by then. A free model stuck in a
@@ -232,6 +236,7 @@ export async function streamOpenAICompat(
     if (!sawDone && !finishReason) throw new StreamCutError('dropped', cleaned);
     if (finishReason === 'content_filter') throw new StreamCutError('content_filter', cleaned);
     if (looksLikeLeakedPlan(cleaned)) throw new StreamCutError('leaked_plan', cleaned);
+    if (finishReason === 'length') opts.onTruncated?.();
     return cleaned;
   } catch (e) {
     // A network error after text was shown is a cut, not a clean failure.
@@ -306,6 +311,7 @@ export async function streamGemini(
     thinkingConfig?: Record<string, unknown>;
     onDelta: (text: string) => void;
     onFirstToken?: () => void;
+    onTruncated?: () => void;
     /** Give up (and let the next model try) if nothing visible arrives by then. */
     firstTokenMs?: number;
     /** Hard ceiling on the whole stream. */
@@ -380,5 +386,6 @@ export async function streamGemini(
   if (finish && !GEMINI_DONE.has(finish)) throw new StreamCutError(finish.toLowerCase(), cleaned);
   if (finish === 'MAX_TOKENS' && cleaned.length < MAX_TOKENS_MIN_CHARS) throw new StreamCutError('max_tokens', cleaned);
   if (looksLikeLeakedPlan(cleaned)) throw new StreamCutError('leaked_plan', cleaned);
+  if (finish === 'MAX_TOKENS') opts.onTruncated?.();
   return cleaned;
 }
