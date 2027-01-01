@@ -5,18 +5,22 @@
 //
 // The glow is a real bloom. Only lights are brighter than 1, so only they
 // spread, and text and artwork stay sharp.
+//
+// Everything starts blocky and turns real as you scroll (real.js). Each of the
+// three has its own dial: the level turns along the walk, the cartridge when
+// you come back to it at the end, the controller as you read.
 
-import { Color, DirectionalLight, HalfFloatType, HemisphereLight, PerspectiveCamera, Scene, SRGBColorSpace, Vector2, WebGLRenderer, WebGLRenderTarget } from 'three';
+import { Color, DirectionalLight, HalfFloatType, HemisphereLight, PCFShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, Vector2, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { clamp, ease, makeEnvironment, makeNoise, mix, realAt } from './real.js';
+import { LENS, makeMirror } from './street.js';
 import { buildWorld, COLORS } from './world.js';
 import { buildCartridge } from './cartridge.js';
 import { buildGamepad } from './gamepad.js';
 
-const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-const ease = (t) => t * t * (3 - 2 * t);
 const FOV = 26;
 
 export default function createScene(canvas) {
@@ -24,9 +28,20 @@ export default function createScene(canvas) {
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.autoClear = false;
 
-  const world = buildWorld();
-  const cart = buildCartridge();
-  const pad = buildGamepad();
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+
+  const small = window.innerWidth < 768;
+  const noise = makeNoise();
+  const world = buildWorld({ noise });
+  const cart = buildCartridge({ noise });
+  const pad = buildGamepad({ noise });
+  const env = makeEnvironment(renderer, COLORS);
+  const mirror = makeMirror(world.street, small ? 320 : 640);
+  let wet = 1; // how much the street reflects; slow devices lose it first
+  let dry = 1;
+  let turn = 0;
+  world.scene.environment = env.texture;
   const over = new Scene();
   const lens = new PerspectiveCamera(FOV, 1, 10, 20000);
   const key = new DirectionalLight('#dfe6ff', 2.2);
@@ -35,19 +50,30 @@ export default function createScene(canvas) {
   cool.position.set(-1.4, 0.2, -0.3);
   const warm = new DirectionalLight(COLORS.pink, 3.4);
   warm.position.set(1.4, -0.1, -0.2);
-  over.add(cart.group, pad.group, key, cool, warm, new HemisphereLight('#a79bff', '#170f4a', 1.3));
+  const air = new HemisphereLight('#a79bff', '#170f4a', 1.3);
+  over.environment = env.texture;
+  over.add(cart.group, pad.group, key, cool, warm, air);
+  /** The light on the cartridge and the controller: flat and even, then a studio's. */
+  const studio = (real, hush = 0) => {
+    over.environmentIntensity = real * 1.05 * (1 - hush * 0.7);
+    air.intensity = mix(1.3, 0.25, real);
+    key.intensity = mix(2.2, 1.7, real);
+    cool.intensity = mix(3, 3.6, real) * (1 - hush * 0.75);
+    warm.intensity = mix(3.4, 4, real) * (1 - hush * 0.95);
+  };
 
   const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
   const worldPass = new RenderPass(world.scene, world.camera);
   const overPass = new RenderPass(over, lens);
   const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.46, 0.5, 1);
-  for (const pass of [worldPass, overPass, bloom, new OutputPass()]) composer.addPass(pass);
+  const camera = new ShaderPass(LENS);
+  for (const pass of [worldPass, overPass, bloom, camera]) composer.addPass(pass);
   let glow = true;
   const night = new Color(COLORS.void);
 
   let w = 0;
   let h = 0;
-  let ratio = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.75 : 2);
+  let ratio = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2);
   let time = 0;
   // The cartridge's own motion: a spring that settles facing you, pushed by
   // a drag, the pointer and the scroll.
@@ -69,7 +95,8 @@ export default function createScene(canvas) {
   }
   resize();
 
-  // If the device can't keep up, draw fewer pixels, then do without the glow.
+  // If the device can't keep up, draw fewer pixels, then do without the rain,
+  // shadows and reflections, and last without the glow. It still turns real.
   let slow = 0;
   let seen = 0;
   function pace(dt) {
@@ -78,12 +105,20 @@ export default function createScene(canvas) {
     if (slow < 0.5) return;
     slow = 0;
     seen = 0;
-    if (ratio > 1) { ratio = Math.max(1, ratio - 0.5); resize(); } else glow = false;
+    if (ratio > 1.25) { ratio = Math.max(1.25, ratio - 0.5); resize(); } else if (wet) { wet = 0; world.lighten(); } else if (ratio > 1) { ratio = 1; resize(); } else glow = false;
   }
 
   /** Draw the level, the things in front of it, or both. */
-  function draw(back, front) {
+  function draw(back, front, real) {
     over.background = back ? null : night;
+    camera.uniforms.uReal.value = real;
+    bloom.strength = mix(0.46, 0.2, real); // a lens flares less than a screen glows
+    camera.uniforms.uTime.value = time % 10;
+    dry += (wet - dry) * 0.06; // fades out, never snaps
+    const shine = dry < 0.02 ? 0 : dry;
+    world.street.material.uniforms.uMirrorOn.value = shine;
+    // A phone draws the puddles every other frame; they keep their place between.
+    if (back && shine && real > 0.02 && (!small || ++turn % 2)) mirror.draw(renderer, world.scene, world.camera);
     if (glow) {
       worldPass.enabled = back;
       overPass.enabled = front;
@@ -101,10 +136,11 @@ export default function createScene(canvas) {
 
   /**
    * One frame. p: progress of the walk, 0 to 1. rect: where the cartridge
-   * belongs, in viewport pixels. speed: scroll speed, in screens a second.
+   * belongs, in viewport pixels. real: how real it all looks, 0 to 1, if not
+   * what belongs to p. speed: scroll speed, in screens a second.
    * kit: { rect, at, open } draws the controller instead (see gamepad.js).
    */
-  function frame(dt, { p, rect, speed = 0, kit = null }) {
+  function frame(dt, { p, rect, speed = 0, kit = null, real }) {
     time += dt;
     pace(dt);
     pad.group.visible = !!kit;
@@ -112,21 +148,21 @@ export default function createScene(canvas) {
     if (kit) {
       const { rect: r, at, open } = kit;
       const hush = pad.pose(at, open, time);
-      cool.intensity = 3 * (1 - hush * 0.75);
-      warm.intensity = 3.4 * (1 - hush * 0.95);
+      studio(pad.real(), hush);
       pad.group.rotation.y += pointer.x * 0.18 + speed * 0.12;
       pad.group.rotation.x -= pointer.y * 0.1;
       pad.group.position.set(r.left + r.width / 2 - w / 2, h / 2 - (r.top + r.height / 2) + Math.sin(time * 0.9) * 6, 0);
       pad.group.scale.setScalar(Math.min(r.width / 2.9, r.height / 2));
-      draw(false, true);
+      draw(false, true, pad.real());
       return;
     }
-    cool.intensity = 3;
-    warm.intensity = 3.4;
-    world.update(p, time, { aspect: w / h, wide: w >= 820, speed });
+    const r = real ?? realAt(p);
+    cart.real(r);
+    studio(r);
+    world.update(p, time, { aspect: w / h, wide: w >= 820, speed, real: r });
 
     const dive = ease(clamp((p - 0.03) / 0.085));
-    if (!rect || dive >= 1) { draw(true, false); return; }
+    if (!rect || dive >= 1) { draw(true, false, r); return; }
 
     const restY = -0.42 + spin.turns * Math.PI * 2 + Math.sin(time * 0.7) * 0.1 + pointer.x * 0.22;
     const restX = 0.07 - pointer.y * 0.12 + Math.cos(time * 0.9) * 0.03;
@@ -153,10 +189,16 @@ export default function createScene(canvas) {
     g.position.set(cx + (landX - cx) * dive, cy + (landY - cy) * dive + Math.sin(dive * Math.PI) * h * 0.1 + Math.sin(time * 1.1) * 5, 0);
     g.scale.setScalar(rect.width * (1 - dive * 0.94));
     g.rotation.set(spin.x - dive * 1.1, spin.y + dive * 5, -0.05);
-    draw(true, true);
+    draw(true, true, r);
   }
 
+  // Build every shader now, so nothing stutters the first time it comes into view.
+  renderer.setRenderTarget(composer.renderTarget1);
+  const ready = Promise.all([renderer.compileAsync(world.scene, world.camera), renderer.compileAsync(over, lens)]);
+  renderer.setRenderTarget(null);
+
   return {
+    ready,
     frame,
     resize,
     setLabel: cart.setLabel,
@@ -178,7 +220,11 @@ export default function createScene(canvas) {
       world.dispose();
       cart.dispose();
       pad.dispose();
+      mirror.dispose();
+      env.dispose();
+      noise.dispose();
       bloom.dispose();
+      camera.dispose();
       composer.dispose();
       renderer.dispose();
     },

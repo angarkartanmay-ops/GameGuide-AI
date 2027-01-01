@@ -115,7 +115,13 @@ export default function useStage({ rootRef, game, line, calm }) {
       if (r.bottom <= 0 && !end) return; // nothing of it is on screen
       const box = (end ? last.querySelector('.s-hang') : near).getBoundingClientRect();
       const slide = end ? 0 : (o - 1) * 70;
-      scene.frame(dt, { p: end ? 0 : p, rect: { left: box.left - slide, top: box.top - lift, width: box.width, height: box.height }, speed });
+      scene.frame(dt, {
+        p: end ? 0 : p,
+        // You left a blocky city; you come back to the real one.
+        real: end ? 0.15 + 0.85 * clamp((vh * 0.95 - e.top) / (vh * 0.8)) : undefined,
+        rect: { left: box.left - slide, top: box.top - lift, width: box.width, height: box.height },
+        speed,
+      });
     };
 
     const begin = async () => {
@@ -125,7 +131,10 @@ export default function useStage({ rootRef, game, line, calm }) {
           within(document.fonts?.load?.('800 60px Tektur') || Promise.resolve(), 2500).catch(() => {}),
         ]);
         if (dead) return;
-        scene = create(canvas);
+        const made = create(canvas);
+        await within(made.ready, 4000).catch(() => {});
+        if (dead) { made.dispose(); return; }
+        scene = made;
         sceneRef.current = scene;
         scene.setLabel(label.current);
         if (label.current.color) scene.setColor(label.current.color);

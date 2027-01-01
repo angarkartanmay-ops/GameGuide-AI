@@ -1,14 +1,13 @@
 // The game cartridge from the first and last screens: dark plastic with a lit
 // seam in the game's own accent, its Steam art on the label and your question
 // written under it. Modelled one unit wide, centred on the origin, facing +z.
+// It starts as a blocky toy and turns into moulded plastic (see real.js).
 
-import {
-  BoxGeometry, CanvasTexture, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  PlaneGeometry, Shape, SRGBColorSpace,
-} from 'three';
+import { CanvasTexture, Group, Mesh, PlaneGeometry, SRGBColorSpace } from 'three';
 import { G_PATH, G_STROKE, DIAMOND } from '../brandMark.js';
 import { vivid } from '../../utils/accent.js';
-import { COLORS, neon } from './world.js';
+import { block, circle, corners, glow, makeDial, plate, solid } from './real.js';
+import { COLORS } from './world.js';
 
 const W = 1;
 const H = 1.2;
@@ -20,12 +19,10 @@ function bodyShape() {
   const x = W / 2;
   const y = H / 2;
   const cut = 0.13; // the mark's 45° chamfer
-  const s = new Shape();
-  s.moveTo(-x + cut, y).lineTo(x - 0.03, y).lineTo(x, y - 0.03)
-    .lineTo(x, -y + 0.13).lineTo(x - 0.1, -y + 0.13).lineTo(x - 0.1, -y)
-    .lineTo(-x + 0.1, -y).lineTo(-x + 0.1, -y + 0.13).lineTo(-x, -y + 0.13)
-    .lineTo(-x, y - cut).closePath();
-  return s;
+  return [
+    [-x + cut, y], [-x, y - cut], [-x, -y + 0.13], [-x + 0.1, -y + 0.13], [-x + 0.1, -y], [x - 0.1, -y],
+    [x - 0.1, -y + 0.13], [x, -y + 0.13], [x, y],
+  ];
 }
 
 const face = (w, h) => {
@@ -114,49 +111,59 @@ function backFace() {
   return t;
 }
 
-export function buildCartridge() {
+export function buildCartridge({ noise } = {}) {
+  const dial = makeDial(noise);
   const group = new Group();
-  const plastic = new MeshStandardMaterial({ color: '#1b1650', roughness: 0.34, metalness: 0.25 });
-  const light = neon(COLORS.gem);
-  // Two halves with the lit seam showing between them.
-  const half = new ExtrudeGeometry(bodyShape(), { depth: D / 2 - 0.016, bevelEnabled: true, bevelSize: 0.018, bevelThickness: 0.014, bevelSegments: 3 });
-  for (const z of [0.022, -D / 2 - 0.004]) {
-    const m = new Mesh(half, plastic);
-    m.position.z = z;
+  const add = (geometry, material, x = 0, y = 0, z = 0) => {
+    const m = new Mesh(geometry, material);
+    m.position.set(x, y, z);
     group.add(m);
-  }
-  const seam = new Mesh(new ExtrudeGeometry(bodyShape(), { depth: 0.02, bevelEnabled: true, bevelSize: 0.024, bevelThickness: 0.004, bevelSegments: 1 }), light);
-  seam.position.z = -0.01;
-  group.add(seam);
-  const front = D / 2 + 0.022;
+    return m;
+  };
+  const plastic = solid(dial, '#1b1650', { to: '#1b1c28', rough: 0.36, scale: 3.4, bump: 0.16, wear: 0.35, grid: 3, morph: true });
+  const light = glow(dial, COLORS.gem, 1.5, { morph: true });
+  // Two halves with the lit seam showing between them.
+  const body = corners(bodyShape(), 0.035, 4);
+  const t = D / 2 - 0.012;
+  const half = plate(body, [
+    [[0, t], [0, t], [0, t], [0, t], [0, 0], [0, 0]],
+    [[0.05, t], [0.022, t - 0.003], [0.006, t - 0.014], [0, t - 0.03], [0, 0.006], [0.008, 0]],
+  ]);
+  add(half, plastic, 0, 0, 0.012);
+  add(half, plastic, 0, 0, -0.012).rotation.y = Math.PI;
+  add(plate(body, [
+    [[-0.008, 0.012], [-0.008, 0], [-0.008, -0.012], [0.05, -0.012], [0.05, 0.012]],
+    [[0.006, 0.011], [-0.004, 0], [0.006, -0.011], [0.05, -0.011], [0.05, 0.011]],
+  ], { open: true }), light);
+  const front = D / 2;
 
   // Grip ridges across the top, front and back.
+  const ridge = block(0.62, 0.013, 0.026, 0.006);
   for (const z of [front, -front]) {
-    for (let i = 0; i < 4; i++) {
-      const ridge = new Mesh(new BoxGeometry(0.62, 0.012, 0.014), i === 3 ? light : plastic);
-      ridge.position.set(0.03, H / 2 - 0.055 - i * 0.03, z);
-      group.add(ridge);
-    }
+    for (let i = 0; i < 4; i++) add(ridge, i === 3 ? light : plastic, 0.03, H / 2 - 0.05 - i * 0.03, z);
   }
-  // Contacts in the tongue.
-  const pin = neon(COLORS.gem, 0.8);
-  for (let i = 0; i < 11; i++) {
-    const m = new Mesh(new BoxGeometry(0.036, 0.1, 0.006), pin);
-    m.position.set(-0.33 + i * 0.066, -H / 2 + 0.055, front);
-    group.add(m);
-  }
+  // Screws, and contacts in the tongue.
+  const steel = solid(dial, '#4a43a0', { to: '#b8bcc6', rough: 0.28, metal: 1, scale: 6, bump: 0.1, wear: 0.5, grid: 3, morph: true });
+  const screw = plate(circle(0.02, 6, 4), [
+    [[0, 0.006], [0, 0.006], [0, 0.006], [0, 0]], [[0.012, 0.001], [0.009, 0.005], [0.003, 0.005], [0, 0]],
+  ]);
+  for (const x of [-0.455, 0.455]) for (const z of [front, -front]) add(screw, steel, x, -H / 2 + 0.19, z).rotation.y = z < 0 ? Math.PI : 0;
+  const pin = solid(dial, COLORS.gem, { to: '#e0a733', rough: 0.2, metal: 1, scale: 4, bump: 0.06, wear: 0.4, emissive: COLORS.gem, emissiveIntensity: 0.7, morph: true });
+  const contact = block(0.036, 0.1, 0.008, 0.003, 0.006);
+  for (let i = 0; i < 11; i++) add(contact, pin, -0.33 + i * 0.066, -H / 2 + 0.055, front);
 
   const c = face(PX, Math.round((PX * LABEL.h) / LABEL.w));
   const map = c && new CanvasTexture(c);
   if (map) { map.colorSpace = SRGBColorSpace; map.anisotropy = 8; }
-  const label = new Mesh(new PlaneGeometry(LABEL.w, LABEL.h), new MeshBasicMaterial({ color: '#f2f2f2', map }));
-  label.position.set(0, LABEL.y, front + 0.002);
-  const rim = new Mesh(new PlaneGeometry(LABEL.w + 0.022, LABEL.h + 0.022), light);
-  rim.position.set(0, LABEL.y, front + 0.001);
-  const back = new Mesh(new PlaneGeometry(LABEL.w, LABEL.h), new MeshBasicMaterial({ color: '#ffffff', map: backFace() }));
-  back.position.set(0, LABEL.y, -front - 0.002);
-  back.rotation.y = Math.PI;
-  group.add(label, rim, back);
+  const print = (art, pixels) => solid(dial, '#000000', {
+    to: '#0b0b0d', rough: 0.3, coat: 1, scale: 1.6, bump: 0.035, wear: 0.3, emissive: '#ffffff', emissiveIntensity: 0.9, emissiveMap: art, pixels,
+  });
+  const sticker = new PlaneGeometry(LABEL.w, LABEL.h);
+  add(sticker, print(map, 60), 0, LABEL.y, front + 0.003);
+  add(plate(corners([[-LABEL.w / 2, -LABEL.h / 2], [LABEL.w / 2, -LABEL.h / 2], [LABEL.w / 2, LABEL.h / 2], [-LABEL.w / 2, LABEL.h / 2]], 0.02, 4), [
+    [[0.002, 0.005], [-0.011, 0.005], [-0.011, -0.006], [0.002, -0.006]], [[-0.002, 0.007], [-0.008, 0.007], [-0.012, -0.006], [0.002, -0.006]],
+  ], { open: true }), light, 0, LABEL.y, front);
+  add(sticker, print(backFace(), 0), 0, LABEL.y, -front - 0.003).rotation.y = Math.PI;
 
   const setColor = (hex) => {
     light.color.set(vivid(hex)).multiplyScalar(1.5);
@@ -164,6 +171,8 @@ export function buildCartridge() {
   setColor(COLORS.gem);
   return {
     group,
+    /** How real it looks, 0 to 1. */
+    real(v) { dial.uReal.value = v; pin.emissiveIntensity = 0.7 * (1 - v * 0.85); },
     setColor,
     setLabel(spec) {
       if (!c) return;
@@ -171,7 +180,7 @@ export function buildCartridge() {
       map.needsUpdate = true;
     },
     dispose() {
-      group.traverse((o) => { o.geometry?.dispose?.(); o.material?.map?.dispose?.(); o.material?.dispose?.(); });
+      group.traverse((o) => { o.geometry?.dispose?.(); o.material?.emissiveMap?.dispose?.(); o.material?.dispose?.(); });
     },
   };
 }

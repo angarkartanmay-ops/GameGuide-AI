@@ -9,13 +9,18 @@
 // This file builds the three.js objects and poses them for a scroll position.
 // It owns no renderer, canvas or listeners, so it can be built and checked
 // without a browser (tests/site.test.mjs). scene/index.js draws it.
+//
+// It starts blocky and ends real: see real.js for how each surface and shape
+// turns, and street.js for the ground.
 
 import {
-  AdditiveBlending, BackSide, BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry,
-  DirectionalLight, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, Mesh,
-  MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PointLight, RepeatWrapping,
-  Scene, ShaderMaterial, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3,
+  AdditiveBlending, BackSide, BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DirectionalLight,
+  DoubleSide, Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial, Object3D,
+  PerspectiveCamera, PlaneGeometry, PointLight, RepeatWrapping, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace,
+  TorusGeometry, Vector3,
 } from 'three';
+import { block, circle, clamp, corners, ease, glow, makeDial, mix, plate, realAt, solid, turned } from './real.js';
+import { GLOW, makeRain, streetMaterial } from './street.js';
 import { G_PATH, G_STROKE, DIAMOND } from '../brandMark.js';
 
 export const COLORS = {
@@ -27,13 +32,7 @@ const UNIT = 20; // mark units (the 512 grid) per world unit
 const TILE = 27; // target tile length, in mark units
 /** Where the grid meets the sky on the first screen; --horizon in site.css is the same. */
 export const HORIZON = 0.68;
-const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-const mix = (a, b, t) => a + (b - a) * t;
-const ease = (t) => t * t * (3 - 2 * t);
 const spring = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.cos(t * Math.PI * 2.2) * Math.exp(-4.4 * t) * (1 - t));
-
-/** A lit surface. Above 1 it is brighter than the screen, which is what the bloom picks up. */
-export const neon = (color, power = 1.7, extra) => new MeshBasicMaterial({ color: new Color(color).multiplyScalar(power), ...extra });
 
 /** Many thin bars in one draw call. list: [x, y, z, width, height, depth]. */
 export function bars(list, material) {
@@ -101,66 +100,50 @@ export function buildTiles() {
   });
 }
 
-function prism(quad, cx, cz, inset, top, bottom) {
-  const q = quad.map(([x, z]) => {
-    const d = Math.hypot(x - cx, z - cz);
-    return [x - cx - ((x - cx) / d) * inset, z - cz - ((z - cz) / d) * inset];
-  });
-  const pos = [];
-  const tri = (...v) => v.forEach(p => pos.push(...p));
-  const T = q.map(([x, z]) => [x, top, z]);
-  const B = q.map(([x, z]) => [x, bottom, z]);
-  // The quad's winding depends on the stroke's direction; face it up.
-  const area = q.reduce((s, [x, z], i) => { const [u, w] = q[(i + 1) % 4]; return s + x * w - u * z; }, 0);
-  const order = area > 0 ? [3, 2, 1, 0] : [0, 1, 2, 3];
-  const [a, b, c, d] = order;
-  tri(T[a], T[b], T[c], T[a], T[c], T[d]);
-  const topCount = 6;
-  order.forEach((i, k) => {
-    const j = order[(k + 1) % 4];
-    tri(T[i], B[i], B[j], T[i], B[j], T[j]);
-  });
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+/** A tile's outline, seen from above, for plate(): its corners around its own middle. */
+function outline({ quad, cx, cz }) {
+  // One tile on the last turn has all but lost a side; drop it.
+  const q = quad.map(([x, z]) => [x - cx, cz - z]).filter(([x, y], i, all) => { const [u, v] = all[(i + 1) % all.length]; return Math.hypot(u - x, v - y) > 0.2; });
+  const area = q.reduce((s, [x, y], i) => { const [u, v] = q[(i + 1) % q.length]; return s + x * v - u * y; }, 0);
+  return area > 0 ? q : q.reverse();
+}
+
+const FLAT = -Math.PI / 2;
+/** The slab: a plain prism that turns into cast stone with worn edges. */
+const slabOf = (t) => turned(plate(corners(outline(t), 0.1, 4), [
+  [[0.07, 0], [0.07, 0], [0.07, 0], [0.07, 0], [0.07, -0.62], [0.07, -0.62]],
+  [[0.16, 0], [0.09, -0.012], [0.06, -0.05], [0.05, -0.1], [0.07, -0.54], [0.14, -0.62]],
+]), FLAT);
+/** Its lit edge: a flat line that turns into a glass tube. */
+const rimOf = (t) => turned(plate(corners(outline(t), 0.1, 4), [
+  [[0.08, 0.012], [0.11, 0.012], [0.14, 0.012], [0.17, 0.012], [0.2, 0.012]],
+  [[0.115, -0.01], [0.125, 0.026], [0.15, 0.042], [0.175, 0.026], [0.185, -0.01]],
+], { open: true }), FLAT);
+/** The cover over a tile you have not earned yet. */
+const lidOf = (t) => {
+  const g = turned(plate(corners(outline(t), 0.08, 3), [
+    [[0.05, 0.14], [0.05, 0.14], [0.05, 0.02]],
+    [[0.1, 0.14], [0.06, 0.11], [0.05, 0.02]],
+  ]), FLAT);
+  const p = g.attributes.position;
   const uv = [];
-  for (let i = 0; i < pos.length; i += 3) uv.push((pos[i] + cx) * 0.55, (pos[i + 2] + cz) * 0.55);
+  for (let i = 0; i < p.count; i++) uv.push((p.getX(i) + t.cx) * 0.55, (p.getZ(i) + t.cz) * 0.55);
   g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  g.addGroup(0, topCount, 0);
-  g.addGroup(topCount, pos.length / 3 - topCount, 1);
-  g.computeVertexNormals();
   return g;
-}
+};
 
-/** The lit edge of a tile: a flat ring just inside its outline. */
-function rim(quad, cx, cz, a, b, y) {
-  const at = (inset) => quad.map(([x, z]) => {
-    const d = Math.hypot(x - cx, z - cz);
-    return [x - cx - ((x - cx) / d) * inset, y, z - cz - ((z - cz) / d) * inset];
-  });
-  const [o, n] = [at(a), at(b)];
-  const pos = [];
-  for (let i = 0; i < 4; i++) {
-    const j = (i + 1) % 4;
-    pos.push(...o[i], ...o[j], ...n[j], ...o[i], ...n[j], ...n[i]);
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  return g;
-}
-
-/** A diamond: the mark's rounded square, turned 45°, centred on the origin. */
-export function diamondGeometry(depth) {
-  const s = DIAMOND.size / UNIT / 2;
-  const r = (DIAMOND.rx * 1.6) / UNIT;
-  const sh = new Shape();
-  sh.moveTo(-s + r, -s).lineTo(s - r, -s).absarc(s - r, -s + r, r, -Math.PI / 2, 0)
-    .lineTo(s, s - r).absarc(s - r, s - r, r, 0, Math.PI / 2)
-    .lineTo(-s + r, s).absarc(-s + r, s - r, r, Math.PI / 2, Math.PI)
-    .lineTo(-s, -s + r).absarc(-s + r, -s + r, r, Math.PI, Math.PI * 1.5);
-  const g = new ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.12, bevelSegments: 2, curveSegments: 4 });
-  g.translate(0, 0, -depth / 2);
-  g.rotateZ(Math.PI / 4);
-  return g;
+/** The mark's diamond, centred on the origin: a rounded block that turns into a cut stone. */
+export function diamondGeometry(depth, r = 0.25) {
+  const s = (DIAMOND.size / UNIT / 2 + 0.12) * Math.SQRT2;
+  const h = depth / 2 + 0.12;
+  return plate(
+    corners([[0, -s], [s, 0], [0, s], [-s, 0]], r, 3),
+    [
+      [[0.12, h], [0.04, h - 0.05], [0, h - 0.12], [0, -h + 0.12], [0.04, -h + 0.05], [0.12, -h]],
+      [[0.72, h * 1.12], [0.3, h * 0.86], [0, h * 0.14], [0, -h * 0.14], [0.3, -h * 0.86], [0.72, -h * 1.12]],
+    ],
+    { crease: 0.2 },
+  );
 }
 
 // ─── Textures drawn by hand ────────────────────────────────────────────────
@@ -242,8 +225,11 @@ function windows(rand) {
 function cityGeometry(rand) {
   const pos = [];
   const uv = [];
+  const low = [];
+  let base = null; // where a part hides until the city turns real
   const quad = (a, b, c, d, w, h) => {
     pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+    for (const v of [a, b, c, a, c, d]) low.push(base ?? v[1]);
     const [u, v] = [Math.round(w * 0.6) / 8, Math.round(h * 0.7) / 16];
     uv.push(0, 0, u, 0, u, v, 0, 0, u, v, 0, v);
   };
@@ -257,66 +243,87 @@ function cityGeometry(rand) {
     // Low behind the headline, taller to the right of it.
     const ahead = z < -40 && x < 26 ? 0.42 : 1;
     const h = (9 + rand() ** 2 * 44) * ahead;
-    const [l, e, n, f] = [x - w / 2, x + w / 2, z + d / 2, z - d / 2];
-    quad([l, 0, n], [e, 0, n], [e, h, n], [l, h, n], w, h);
-    quad([e, 0, f], [l, 0, f], [l, h, f], [e, h, f], w, h);
-    quad([e, 0, n], [e, 0, f], [e, h, f], [e, h, n], d, h);
-    quad([l, 0, f], [l, 0, n], [l, h, n], [l, h, f], d, h);
+    const box = (W, D, y, H) => {
+      const [l, e, n, f] = [x - W / 2, x + W / 2, z + D / 2, z - D / 2];
+      const t = y + H;
+      quad([l, y, n], [e, y, n], [e, t, n], [l, t, n], W, H);
+      quad([e, y, f], [l, y, f], [l, t, f], [e, t, f], W, H);
+      quad([e, y, n], [e, y, f], [e, t, f], [e, t, n], D, H);
+      quad([l, y, f], [l, y, n], [l, t, n], [l, t, f], D, H);
+    };
+    base = null;
+    box(w, d, 0, h);
+    base = h - 0.1; // setbacks and a mast
+    const k = 0.55 + (i % 4) * 0.09;
+    box(w * k, d * k, h, h * (0.16 + (i % 5) * 0.09));
+    if (i % 3 === 0) box(0.22, 0.22, h, h * 0.55 + 3);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.setAttribute('aLow', new Float32BufferAttribute(low, 1));
+  g.computeVertexNormals();
   return g;
 }
 
-// ─── Two small shaders ─────────────────────────────────────────────────────
-
-const GLOW = /* glsl */`
-  const vec3 VOID = vec3(0.0024, 0.0021, 0.0103);
-  vec3 dusk(float h) {
-    return VOID + vec3(0.10, 0.045, 0.42) * exp(-h * 7.0) * 0.55 + vec3(1.0, 0.03, 0.32) * exp(-h * 34.0) * 0.34;
-  }`;
+// ─── Sky and city ─────────────────────────────────────────────────────
 
 /** Night sky with the city's glow along the bottom of it. */
-const skyMaterial = () => new ShaderMaterial({
+const skyMaterial = (dial) => new ShaderMaterial({
+  uniforms: { ...dial, uTime: { value: 0 } },
   side: BackSide,
   depthWrite: false,
   vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: /* glsl */`
-    varying vec3 vDir;${GLOW}
+    varying vec3 vDir; uniform float uReal; uniform float uTime; uniform sampler2D uNoise;${GLOW}
     void main() {
-      gl_FragColor = vec4(dusk(max(0.0, normalize(vDir).y)), 1.0);
+      vec3 d = normalize(vDir);
+      vec3 c = dusk(max(0.0, d.y));
+      if (uReal > 0.001 && d.y > 0.0) { // low cloud, lit from under by the city
+        vec2 p = d.xz / (d.y + 0.16);
+        float n = texture2D(uNoise, p * 0.05 + uTime * 0.0012).b * 0.65 + texture2D(uNoise, p * 0.17 - uTime * 0.002).b * 0.35;
+        float cloud = smoothstep(0.42, 0.74, n) * smoothstep(0.02, 0.16, d.y);
+        vec3 under = vec3(0.10, 0.02, 0.085) * exp(-d.y * 3.2) + vec3(0.012, 0.014, 0.05);
+        c = mix(c, c * 0.55 + under * (0.35 + 0.9 * n), cloud * uReal);
+      }
+      gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
     }`,
 });
 
-/** The floor: a lit grid that dims with distance, and a wave that runs out from where the cartridge lands. */
-const gridMaterial = () => new ShaderMaterial({
-  uniforms: { uRing: { value: 0 }, uTime: { value: 0 }, uHere: { value: new Vector3() } },
-  vertexShader: 'varying vec3 vAt; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vAt = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+/** The skyline. Flat pictures of windows that turn into glass fronts with rooms behind them, in the haze. */
+const towerMaterial = (dial, map) => new ShaderMaterial({
+  uniforms: { ...dial, uMap: { value: map } },
+  vertexShader: 'attribute float aLow; uniform float uReal; varying vec2 vUv; varying vec3 vAt; varying vec3 vN; void main() { vUv = uv; vAt = position; vAt.y = mix(aLow, position.y, uReal); vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(vAt, 1.0); }',
   fragmentShader: /* glsl */`
-    varying vec3 vAt;
-    uniform float uRing; uniform float uTime; uniform vec3 uHere;${GLOW}
-    float grid(vec2 p, float size, float px) {
-      vec2 q = p / size;
-      vec2 w = fwidth(q);
-      vec2 d = abs(fract(q - 0.5) - 0.5) / max(w * px, vec2(1e-5));
-      vec2 l = (1.0 - min(d, 1.0)) * (1.0 - smoothstep(0.25, 0.9, w));
-      return max(l.x, l.y);
-    }
+    varying vec2 vUv; varying vec3 vAt; varying vec3 vN; uniform sampler2D uMap; uniform sampler2D uNoise; uniform float uReal;${GLOW}
     void main() {
-      float far = length(vAt.xz - cameraPosition.xz);
-      float r = length(vAt.xz);
-      float near = exp(-length(vAt.xz - uHere.xz) * 0.16);
-      vec3 c = VOID * 1.4;
-      float g = grid(vAt.xz, 2.0, 1.3);
-      float G = grid(vAt.xz, 10.0, 1.9);
-      c += vec3(0.10, 0.06, 0.62) * g * 0.4 + vec3(0.02, 0.42, 0.9) * G * 0.34;
-      c += vec3(0.05, 0.7, 1.0) * g * near * 0.9;
-      float ring = uRing * 70.0;
-      float wave = smoothstep(5.0, 0.0, abs(r - ring)) * (1.0 - uRing) * step(0.001, uRing);
-      c += vec3(0.05, 0.8, 1.2) * wave * (0.25 + g * 2.4);
-      c = mix(c, dusk(0.0) * 0.8, smoothstep(30.0, 260.0, far));
+      vec3 flat_ = texture2D(uMap, vUv).rgb;
+      vec3 c = flat_;
+      if (uReal > 0.001) {
+        vec2 cell = vUv * vec2(32.0, 56.0);
+        vec2 px = fwidth(cell);
+        vec2 id = floor(cell);
+        vec2 f = fract(cell);
+        vec2 key = id + floor(vAt.xz * 0.02) * 17.0;
+        vec4 r = textureLod(uNoise, (key + 0.5) / 256.0 * 7.0, 0.0);
+        float blur = clamp(max(px.x, px.y) * 1.3, 0.0, 1.0);
+        vec2 b = smoothstep(vec2(0.10, 0.16) - px, vec2(0.10, 0.16) + px, f) * smoothstep(vec2(0.10, 0.20) - px, vec2(0.10, 0.20) + px, 1.0 - f);
+        float pane = mix(b.x * b.y, 0.5, blur);
+        float office = step(0.62, textureLod(uNoise, vec2(id.y * 0.137, floor(vAt.x * 0.03) * 0.31) , 0.0).a);
+        float on = step(0.86 - office * 0.3, r.a);
+        vec3 tint = mix(vec3(1.0, 0.62, 0.28), vec3(0.62, 0.78, 1.0), step(0.55, r.r));
+        tint = mix(tint, vec3(1.0, 0.12, 0.45), step(0.94, fract(r.a * 13.0)));
+        float room = (0.35 + 0.65 * smoothstep(0.1, 0.85, f.y)) * (0.5 + 0.8 * textureLod(uNoise, cell * 0.21, 0.0).b);
+        vec3 eye = normalize(vAt - cameraPosition);
+        vec3 back = reflect(eye, normalize(vN));
+        vec3 glass = dusk(max(back.y, 0.0)) * (0.35 + 0.9 * textureLod(uNoise, vAt.xy * 0.013 + vAt.z * 0.01, 1.0).b) * 0.5;
+        vec3 wall = vec3(0.006, 0.0062, 0.014) * (0.6 + texture2D(uNoise, vAt.xy * 0.09 + vAt.z * 0.05).b);
+        c = mix(wall, glass + tint * on * room * (0.16 + 0.9 * r.g * r.g), pane);
+        float far = length(vAt - cameraPosition);
+        c = mix(c, dusk(clamp(vAt.y / 150.0, 0.0, 1.0)) * 0.9, smoothstep(50.0, 330.0, far) * 0.72);
+        c = mix(texture2D(uMap, vUv).rgb, c, uReal);
+      }
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
     }`,
@@ -329,8 +336,9 @@ function shaft(radiusTop, radiusBottom, height, color, strength) {
   return new Mesh(geo, new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
     uniforms: { uColor: { value: new Color(color) }, uOn: { value: strength } },
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uOn; void main() { gl_FragColor = vec4(uColor * pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.8) * uOn, 1.0); }',
+    vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vEye; void main() { vUv = uv; vN = normalMatrix * normal; vec4 v = modelViewMatrix * vec4(position, 1.0); vEye = -v.xyz; gl_Position = projectionMatrix * v; }',
+    // Thick through the middle and thin at the sides, as light in damp air is.
+    fragmentShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vEye; uniform vec3 uColor; uniform float uOn; void main() { float body = pow(abs(dot(normalize(vN), normalize(vEye))), 2.0); gl_FragColor = vec4(uColor * pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.8) * body * uOn * 1.5, 1.0); }',
   }));
 }
 
@@ -373,11 +381,15 @@ export function poseAt(p) {
   return out;
 }
 
-export function buildWorld() {
+/** noise: the surface detail, if another scene has made it already. */
+export function buildWorld({ noise } = {}) {
+  const dial = makeDial(noise);
   const scene = new Scene();
   scene.background = new Color(COLORS.void);
   const camera = new PerspectiveCamera(34, 1, 0.5, 1200);
-  const lambert = (color, extra) => new MeshLambertMaterial({ color, ...extra });
+  const stuff = (color, extra) => solid(dial, color, { morph: true, ...extra });
+  const tube = (color, power, extra) => glow(dial, color, power, { morph: true, ...extra });
+  const bar = (color, power) => glow(dial, color, power);
   let seed = 7;
   const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const dummy = new Object3D();
@@ -387,15 +399,23 @@ export function buildWorld() {
   moon.position.set(-9, 14, 8);
   const city = new DirectionalLight(COLORS.pink, 1.1);
   city.position.set(12, 5, -6);
-  scene.add(moon, city, new HemisphereLight('#8f86ff', '#1a1250', 1.5));
+  const air = new HemisphereLight('#8f86ff', '#1a1250', 1.5);
+  moon.castShadow = true;
+  moon.shadow.mapSize.set(1024, 1024);
+  Object.assign(moon.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 50 });
+  moon.shadow.bias = -0.0008;
+  moon.shadow.normalBias = 0.03;
+  moon.shadow.radius = 5;
+  scene.add(moon, moon.target, city, air);
 
-  const sky = new Mesh(new SphereGeometry(900, 24, 24), skyMaterial());
-  const floorMat = gridMaterial();
+  const sky = new Mesh(new SphereGeometry(900, 24, 24), skyMaterial(dial));
+  const floorMat = streetMaterial(dial);
   const floor = new Mesh(new PlaneGeometry(1600, 1600), floorMat);
   floor.rotation.x = -Math.PI / 2;
   const map = windows(rand);
-  const towers = new Mesh(cityGeometry(rand), new MeshBasicMaterial({ color: map ? '#ffffff' : '#0b0926', map }));
-  scene.add(sky, floor, towers);
+  const towers = new Mesh(cityGeometry(rand), towerMaterial(dial, map));
+  const rain = makeRain(700);
+  scene.add(sky, floor, towers, rain);
 
   // The mark's diamond as a sign on the skyline, behind the cartridge.
   const sign = new Group();
@@ -407,9 +427,9 @@ export function buildWorld() {
     return m;
   });
   const inner = new Group();
-  inner.add(...arm(0.7, neon(COLORS.pink, 1.1)));
+  inner.add(...arm(0.7, bar(COLORS.pink, 1.1)));
   inner.scale.setScalar(0.74);
-  sign.add(...arm(1, neon(COLORS.pink, 1.9)), inner);
+  sign.add(...arm(1, bar(COLORS.pink, 1.9)), inner);
   sign.position.set(52, 22, -170);
   scene.add(sign);
 
@@ -418,7 +438,7 @@ export function buildWorld() {
     line: (Math.round((rand() - 0.5) * 44)) * 2, from: rand() * 120, speed: 7 + rand() * 16, long: 1.2 + rand() * 3.4, turn: i % 2, back: rand() > 0.5,
   }));
   const traffic = [COLORS.cyan, COLORS.pink].map((color, side) => {
-    const m = new InstancedMesh(new BoxGeometry(1, 1, 1), neon(color, 1.5), cars.length / 2);
+    const m = new InstancedMesh(new BoxGeometry(1, 1, 1), bar(color, 1.5), cars.length / 2);
     m.frustumCulled = false;
     m.userData.cars = cars.filter((_, i) => i % 4 < 2 === (side === 0));
     scene.add(m);
@@ -426,30 +446,32 @@ export function buildWorld() {
   });
 
   const tiles = buildTiles();
-  const sideMat = lambert(COLORS.side);
   const hatchMap = hatch();
-  const lidMat = new MeshBasicMaterial({ color: hatchMap ? '#ffffff' : COLORS.pink, map: hatchMap });
-  const lidSide = neon(COLORS.pink, 1.2);
+  const lidMat = stuff('#000000', { to: '#0a020c', emissive: hatchMap ? '#ffffff' : COLORS.pink, emissiveMap: hatchMap, rough: 0.25, coat: 1, scale: 0.7, bump: 0.12 });
   const island = new Group();
-  const ground = tiles.map((t) => {
+  const ground = tiles.map((t, i) => {
     const g = new Group();
     g.position.set(t.cx, 0, t.cz);
-    const top = lambert(COLORS.slab, { emissive: '#000000' });
-    const edge = neon(COLORS.violet, 1, { side: DoubleSide });
-    g.add(
-      new Mesh(prism(t.quad, t.cx, t.cz, 0.07, 0, -0.62), [top, sideMat]),
-      new Mesh(rim(t.quad, t.cx, t.cz, 0.08, 0.2, 0.012), edge),
-    );
-    const lid = new Mesh(prism(t.quad, t.cx, t.cz, 0.05, 0.14, 0.02), [lidMat, lidSide]);
+    const top = stuff(COLORS.slab, {
+      to: '#23242c', rough: 0.72, scale: 0.55, bump: 0.5, wear: 0.9, wet: 1, shift: [i * 1.37, i * 0.53, i * 2.11], emissive: '#000000',
+    });
+    const edgeMat = tube(COLORS.violet, 1, { side: DoubleSide });
+    const slab = new Mesh(slabOf(t), top);
+    slab.castShadow = slab.receiveShadow = true;
+    g.add(slab, new Mesh(rimOf(t), edgeMat));
+    const lid = new Mesh(lidOf(t), lidMat);
+    lid.castShadow = true;
     g.add(lid);
     island.add(g);
-    return { g, lid, top, edge };
+    return { g, lid, top, edge: edgeMat };
   });
   scene.add(island);
 
   // Relay posts, standing on tiles and off the walking line.
-  const postBody = lambert('#1d1850');
-  const postLight = neon(COLORS.violet, 1.9);
+  const postBody = stuff('#1d1850', { to: '#3b3e4a', rough: 0.42, metal: 0.9, scale: 1.4, bump: 0.14, wear: 0.7 });
+  const postLight = tube(COLORS.violet, 1.9);
+  // A turned part standing up: [inset from r, height] up its side, blocky and real.
+  const post6 = (r, blocky, real) => turned(plate(circle(r, 6, 4), [blocky.toReversed(), real.toReversed()]), FLAT);
   const side = (i, k) => { // a point across the tile, k = -1 (left edge) to 1 (right)
     const t = tiles[i];
     return [Math.sin(t.angle) * -k * 1.5, Math.cos(t.angle) * k * 1.5];
@@ -457,12 +479,15 @@ export function buildWorld() {
   const posts = [];
   [[1, -0.72, 1], [3, 0.7, 0.7], [4, -0.74, 1.35], [8, 0.72, 0.9], [12, -0.72, 1.2], [13, 0.74, 0.65], [18, 0.7, 1.15], [19, -0.74, 0.7], [24, -0.7, 1.3], [26, 0.74, 0.8]].forEach(([i, k, size]) => {
     const post = new Group();
-    const body = new Mesh(new CylinderGeometry(0.16, 0.22, size * 1.5, 6), postBody);
-    body.position.y = size * 0.75;
-    const ring = new Mesh(new CylinderGeometry(0.19, 0.19, 0.07, 6), postLight);
+    const H = size * 1.5;
+    const body = new Mesh(post6(0.22,
+      [[0, 0], [0, 0], [0.01, H * 0.2], [0.02, H * 0.4], [0.04, H * 0.68], [0.04, H * 0.7], [0.06, H], [0.06, H]],
+      [[0, 0], [0, 0.05], [0.06, 0.08], [0.08, 0.12], [0.1, H * 0.66], [0.11, H * 0.82], [0.1, H * 0.97], [0.13, H]]), postBody);
+    body.castShadow = true;
+    const ring = new Mesh(post6(0.19, [[0, -0.035], [0, 0], [0, 0.035]], [[0.06, -0.06], [0.045, 0], [0.06, 0.06]]), postLight);
     ring.position.y = size * 1.1;
-    const tip = new Mesh(new ConeGeometry(0.16, 0.34, 6), postLight);
-    tip.position.y = size * 1.5 + 0.22;
+    const tip = new Mesh(post6(0.16, [[0, -0.17], [0.05, -0.06], [0.1, 0.06], [0.159, 0.17]], [[0.06, -0.2], [0.05, -0.05], [0.075, 0.08], [0.159, 0.13]]), postLight);
+    tip.position.y = H + 0.22;
     post.add(body, ring, tip);
     const [x, z] = side(i, k);
     post.position.set(x, 0, z);
@@ -471,15 +496,20 @@ export function buildWorld() {
   });
 
   // The three things it reads, projected beside the path.
+  const caseMat = stuff('#131040', { to: '#2b2e38', rough: 0.34, metal: 0.95, scale: 1.2, bump: 0.08, wear: 0.5 });
   const books = [['Wiki', COLORS.cyan], ['Patch', COLORS.gem], ['Web', COLORS.pink]].map(([name, color], i) => {
     const art = page(color, name);
     const m = new Group();
-    const screen = new Mesh(new PlaneGeometry(1.75, 2.3), new MeshBasicMaterial({ color: art ? '#ffffff' : '#0d0b2c', map: art, side: DoubleSide }));
-    const light = neon(color, 1.5);
+    const screen = new Mesh(new PlaneGeometry(1.75, 2.3), solid(dial, '#000000', {
+      to: '#020205', emissive: art ? '#ffffff' : '#0d0b2c', emissiveMap: art, rough: 0.16, coat: 1, bump: 0.02, scale: 0.4, wear: 0.4,
+    }));
+    const casing = new Mesh(block(1.84, 2.38, 0.07, 0.03, 0.07), caseMat);
+    casing.position.z = -0.045;
+    const light = bar(color, 1.5);
     const border = bars([[0, 1.17, 0, 1.86, 0.045, 0.045], [0, -1.17, 0, 1.86, 0.045, 0.045], [-0.91, 0, 0, 0.045, 2.38, 0.045], [0.91, 0, 0, 0.045, 2.38, 0.045]], light);
     const beam = shaft(0.95, 0.12, 1.5, color, 0.5);
     beam.position.y = -1.86;
-    m.add(screen, border, beam);
+    m.add(screen, casing, border, beam);
     m.userData.home = new Vector3(tiles[6].cx - 6 + i * 2.05, 1.9, tiles[6].cz - 0.6 - i * 0.9);
     scene.add(m);
     return m;
@@ -487,12 +517,19 @@ export function buildWorld() {
 
   // Checkpoint flag, with a shaft of light so you can find it again.
   const flag = new Group();
-  const pole = new Mesh(new CylinderGeometry(0.05, 0.05, 3, 8), neon('#ffffff', 0.9));
-  pole.position.y = 1.5;
-  const clothShape = new Shape();
-  clothShape.moveTo(0, 0).lineTo(1.5, 0).lineTo(1.15, -0.5).lineTo(1.5, -1).lineTo(0, -1);
-  const cloth = new Mesh(new ExtrudeGeometry(clothShape, { depth: 0.06, bevelEnabled: false }), neon(COLORS.gem, 1.05));
-  cloth.position.set(0.06, 2.95, -0.03);
+  const pole = new Mesh(turned(plate(circle(0.05, 6, 3), [
+    [[0, 3], [0, 3], [0, 0]], [[0.03, 3.06], [0.005, 3.02], [0, 0]],
+  ]), FLAT), stuff('#dfe3ff', { to: '#b9bdc8', rough: 0.22, metal: 1, emissive: '#ffffff', emissiveIntensity: 0.5, bump: 0.05 }));
+  pole.castShadow = true;
+  const clothGeo = new PlaneGeometry(1.5, 1, 22, 10);
+  clothGeo.translate(0.75, -0.5, 0);
+  const weave = clothGeo.attributes.position;
+  for (let i = 0; i < weave.count; i++) weave.setX(i, weave.getX(i) * (1 - 0.23 * (1 - Math.abs(weave.getY(i) * 2 + 1)))); // swallowtail
+  const cloth = new Mesh(clothGeo, solid(dial, COLORS.gem, {
+    to: '#e8c400', rough: 0.85, emissive: COLORS.gem, emissiveIntensity: 0.9, scale: 2.4, bump: 0.35, wear: 0.35, side: DoubleSide,
+  }));
+  cloth.castShadow = true;
+  cloth.position.set(0.06, 2.95, 0);
   const beam = shaft(0.42, 0.3, 8, COLORS.gem, 0.13);
   flag.add(pole, cloth, beam);
   const [fx, fz] = side(FLAG_AT, -0.66);
@@ -504,17 +541,20 @@ export function buildWorld() {
   const gt = tiles[GATE_AT];
   gate.position.set(gt.cx, gt.y, gt.cz);
   gate.rotation.y = -gt.angle;
-  const metal = lambert('#221b5c');
-  const hot = neon(COLORS.pink, 2);
+  const metal = stuff('#221b5c', { to: '#34363f', rough: 0.45, metal: 0.9, scale: 0.9, bump: 0.16, wear: 0.9 });
+  const hot = bar(COLORS.pink, 2);
   [-1.5, 1.5].forEach((z) => {
-    const m = new Mesh(new BoxGeometry(0.42, 3.7, 0.42), metal);
+    const m = new Mesh(turned(block(0.42, 0.42, 3.7, 0.05, 0.07), FLAT), metal);
+    m.castShadow = true;
     m.position.set(0, 1.85, z);
     const strip = bars([[-0.22, 1.85, z, 0.04, 3.3, 0.1], [0.22, 1.85, z, 0.04, 3.3, 0.1], [0, 3.76, z, 0.5, 0.1, 0.5]], hot);
     gate.add(m, strip);
   });
-  const beamTop = new Mesh(new BoxGeometry(0.3, 0.26, 3), metal);
+  const beamTop = new Mesh(block(0.3, 0.26, 3, 0.03, 0.05), metal);
   beamTop.position.y = 3.35;
-  const sheet = new Mesh(new PlaneGeometry(2.56, 3), new MeshBasicMaterial({ color: hatchMap ? '#ffffff' : COLORS.pink, map: hatchMap, side: DoubleSide }));
+  const sheet = new Mesh(new PlaneGeometry(2.56, 3), solid(dial, '#000000', {
+    to: '#050108', emissive: hatchMap ? '#ffffff' : COLORS.pink, emissiveMap: hatchMap, rough: 0.2, coat: 1, bump: 0.05, scale: 0.3, side: DoubleSide,
+  }));
   sheet.rotation.y = Math.PI / 2;
   const scan = new Mesh(new BoxGeometry(0.08, 0.07, 2.6), hot);
   gate.add(beamTop, sheet, scan);
@@ -525,19 +565,22 @@ export function buildWorld() {
   const ct = tiles[CHEST_AT];
   const out = Math.atan2(ct.cz, ct.cx);
   chest.position.set(ct.cx + Math.cos(out) * 2.9, 0, ct.cz + Math.sin(out) * 2.9);
-  const islet = new Mesh(new CylinderGeometry(1.15, 1, 0.5, 8), [sideMat, lambert(COLORS.slab), sideMat]);
-  islet.position.y = 0.15;
-  const brim = new Mesh(new TorusGeometry(1.12, 0.03, 6, 8), neon(COLORS.gem, 1.15));
+  const islet = new Mesh(turned(plate(circle(1.15, 8, 5), [
+    [[0, 0.25], [0, 0.25], [0.02, 0.2], [0.13, -0.2], [0.15, -0.25]], [[0.08, 0.25], [0.02, 0.23], [0, 0.17], [0.05, -0.18], [0.14, -0.25]],
+  ]), FLAT), stuff(COLORS.slab, { to: '#23242c', rough: 0.72, scale: 0.55, bump: 0.5, wear: 0.9, wet: 1, shift: [7, 3, 5] }));
+  islet.receiveShadow = true;
+  const brim = new Mesh(new TorusGeometry(1.08, 0.026, 8, 40), bar(COLORS.gem, 1.15));
   brim.rotation.set(Math.PI / 2, 0, Math.PI / 8);
   brim.position.y = 0.41;
-  const gold = neon(COLORS.gem, 1.15);
-  const shell = lambert('#2a2266');
-  const box = new Mesh(new BoxGeometry(1.15, 0.6, 0.8), shell);
+  const gold = solid(dial, COLORS.gem, { to: '#d8a222', rough: 0.24, metal: 1, emissive: COLORS.gem, emissiveIntensity: 0.9, scale: 1, bump: 0.05, wear: 0.4 });
+  const shell = stuff('#2a2266', { to: '#2e3040', rough: 0.38, metal: 0.8, scale: 1.3, bump: 0.12, wear: 0.9 });
+  const box = new Mesh(block(1.15, 0.6, 0.8, 0.04), shell);
+  box.castShadow = true;
   box.position.y = 0.72;
   const boxEdges = edges(1.15, 0.6, 0.8, 0.045, gold);
   boxEdges.position.y = 0.72;
   const lid = new Group();
-  const lidMesh = new Mesh(new BoxGeometry(1.15, 0.26, 0.8), shell);
+  const lidMesh = new Mesh(block(1.15, 0.26, 0.8, 0.05), shell);
   const lidEdges = edges(1.15, 0.26, 0.8, 0.045, gold);
   lidMesh.position.set(0, 0.15, 0.4);
   lidEdges.position.copy(lidMesh.position);
@@ -545,18 +588,19 @@ export function buildWorld() {
   lid.position.set(0, 1.02, -0.4);
   const spill = shaft(1, 0.36, 2.6, COLORS.gem, 0.2);
   spill.position.y = 0.95;
-  const loot = [0, 1, 2].map(() => new Mesh(diamondGeometry(0.5), lambert(COLORS.gem, { emissive: COLORS.gem, emissiveIntensity: 0.6 })));
+  const jewel = stuff(COLORS.gem, { rough: 0.05, glass: 0.85, coat: 1, bump: 0, wear: 0, emissive: COLORS.gem, emissiveIntensity: 0.6 });
+  const loot = [0, 1, 2].map(() => new Mesh(diamondGeometry(0.5), jewel));
   loot.forEach(m => m.scale.setScalar(0.15));
   chest.add(islet, brim, box, boxEdges, lid, spill, ...loot);
   scene.add(chest);
 
   // The diamond you follow: a lit core, a ring around it, and its trail.
-  const gem = new Mesh(diamondGeometry(0.9), new MeshLambertMaterial({ color: COLORS.gem, emissive: COLORS.gem, emissiveIntensity: 0.55 }));
-  const halo = new Mesh(new TorusGeometry(3.4, 0.07, 6, 48), neon(COLORS.gem, 1.6));
+  const gem = new Mesh(diamondGeometry(0.9), stuff(COLORS.gem, { rough: 0.04, glass: 0.9, coat: 1, bump: 0, wear: 0, emissive: COLORS.gem, emissiveIntensity: 0.55 }));
+  const halo = new Mesh(new TorusGeometry(3.4, 0.07, 8, 64), bar(COLORS.gem, 1.6));
   gem.add(halo);
   const lamp = new PointLight(COLORS.gem, 20, 10, 1.7);
   const TRAIL = 16;
-  const trail = new InstancedMesh(new BoxGeometry(1, 1, 1), neon(COLORS.gem, 1.3), TRAIL);
+  const trail = new InstancedMesh(new BoxGeometry(1, 1, 1), bar(COLORS.gem, 1.3), TRAIL);
   trail.frustumCulled = false;
   scene.add(gem, lamp, trail);
 
@@ -567,6 +611,7 @@ export function buildWorld() {
   const lastTile = tiles.length - 1;
   const tone = { ahead: new Color(COLORS.violet), behind: new Color(COLORS.cyan), here: new Color(COLORS.gem), lit: new Color('#b9f6ff'), black: new Color('#000000') };
 
+  let weather = true;
   /** Where the diamond stands at tile position s, hopping between tiles. */
   function playerAt(s, target) {
     const i = Math.floor(clamp(s, 0, lastTile));
@@ -580,11 +625,21 @@ export function buildWorld() {
     );
   }
 
-  /** Pose everything for scroll position p. wide: room for a caption beside it. speed: how fast you scroll. */
-  function update(p, time = 0, { aspect = 1.6, wide = true, speed = 0 } = {}) {
+  /** Pose everything for scroll position p. wide: room for a caption beside it. speed: how fast you scroll.
+   *  real: how real it looks, 0 to 1, if not what belongs to p. */
+  function update(p, time = 0, { aspect = 1.6, wide = true, speed = 0, real = realAt(p) } = {}) {
     const k = poseAt(p);
     const s = Math.min(k.s, lastTile);
     const up = k.top;
+    dial.uReal.value = real;
+    scene.environmentIntensity = real * 0.85;
+    air.intensity = mix(1.5, 0.3, real);
+    moon.intensity = mix(1.5, 1.7, real);
+    city.intensity = mix(1.1, 1.9, real);
+    moon.shadow.intensity = weather ? real : 0;
+    rain.visible = weather && real > 0.3 && up < 0.95;
+    rain.material.uniforms.uOn.value = clamp((real - 0.3) / 0.5) * (1 - up);
+    rain.material.uniforms.uTime.value = sky.material.uniforms.uTime.value = time;
 
     ground.forEach(({ g, lid: cover, top, edge }, i) => {
       const r = spring(clamp((s + k.lead - i) / 2.4 + 0.5));
@@ -600,7 +655,7 @@ export function buildWorld() {
       const been = ease(clamp(s + 0.9 - i)) * (1 - here);
       const on = ease(clamp(up * 2.6 - 0.9 - (i / lastTile) * 0.7));
       edge.color.copy(tone.ahead).lerp(tone.behind, Math.max(been, on)).lerp(tone.here, here).multiplyScalar(1 + Math.max(been, here) * 0.7);
-      top.emissive.copy(tone.black).lerp(tone.lit, on * 0.95);
+      top.emissive.copy(tone.black).lerp(tone.lit, on * 0.95).multiplyScalar(1 + real * 0.25);
     });
 
     posts.forEach((m) => { m.scale.y = 1 - ease(clamp(up * 1.6)); m.visible = m.scale.y > 0.01; });
@@ -614,10 +669,13 @@ export function buildWorld() {
     gem.rotation.set(-Math.PI / 2 * ease(up), (1 - up) * (time * 0.9 + s * 1.1), 0);
     gem.scale.setScalar(Math.max(0.001, mix(0.36, 1, ease(up)) * sink));
     gem.visible = sink > 0.01;
-    gem.material.emissiveIntensity = mix(0.55, 1.15, up);
+    gem.material.emissiveIntensity = mix(0.55, 1.15 + real * 4, up);
     halo.rotation.set(1.2 + Math.sin(time * 0.7) * 0.3, time * 1.3, 0);
     halo.scale.setScalar(Math.max(0.001, 1 - up));
     lamp.position.copy(gem.position);
+    floorMat.uniforms.uLamp.value.set(COLORS.gem).multiplyScalar(5 * sink * (1 - up));
+    moon.target.position.copy(player);
+    moon.position.set(player.x - 9, player.y + 16, player.z + 8);
     lamp.intensity = 20 * sink * (1 - up * 0.6);
     for (let i = 0; i < TRAIL; i++) {
       const q = s - (i + 1) * 0.17;
@@ -643,6 +701,18 @@ export function buildWorld() {
     flag.scale.set(1, Math.max(0.001, spring(k.flag)), 1);
     flag.visible = k.flag > 0.01 && up < 0.9;
     cloth.rotation.y = Math.sin(time * 2.6) * 0.16 - 0.5;
+    cloth.material.emissiveIntensity = mix(0.9, 0.22, real);
+    pole.material.emissiveIntensity = 0.5 * (1 - real);
+    gold.emissiveIntensity = mix(0.9, 0.12, real);
+    if (flag.visible) { // it ripples in steps, then like cloth
+      for (let i = 0; i < weave.count; i++) {
+        const [x, y] = [weave.getX(i), weave.getY(i)];
+        const wave = (at) => (Math.sin(at * 5.2 - time * 5 + y * 1.1) * 0.11 + Math.sin(at * 9 - time * 7.3 - y * 2) * 0.03) * Math.min(1, at * 1.4);
+        weave.setZ(i, mix(wave(Math.floor(x * 5) / 5), wave(x), real));
+      }
+      weave.needsUpdate = true;
+      clothGeo.computeVertexNormals();
+    }
 
     const gr = spring(k.gate);
     gate.position.y = mix(-5, gt.y, gr);
@@ -724,9 +794,16 @@ export function buildWorld() {
   function dispose() {
     scene.traverse((o) => {
       o.geometry?.dispose?.();
-      for (const m of [o.material].flat()) { m?.map?.dispose?.(); m?.dispose?.(); }
+      o.material?.map?.dispose?.();
+      o.material?.emissiveMap?.dispose?.();
+      o.material?.uniforms?.uMap?.value?.dispose?.();
+      o.material?.dispose?.();
     });
   }
 
-  return { scene, camera, update, dispose, tiles, gem };
+  return {
+    scene, camera, update, dispose, tiles, gem, dial, street: floor,
+    /** Give up the rain and the shadows, for a device that needs the time. */
+    lighten() { weather = false; moon.shadow.autoUpdate = false; },
+  };
 }

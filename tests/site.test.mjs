@@ -42,6 +42,17 @@ function check(name, cond, extra = '') {
     }
   }
   check('the camera and the diamond are somewhere real all the way down, on phone and desktop', finite);
+  // It starts blocky and ends real, smoothly: no step of the scroll may jump.
+  const looks = Array.from({ length: 201 }, (_, i) => { world.update(i / 200); return world.dial.uReal.value; });
+  check('the level starts blocky and ends real', looks[0] === 0 && looks[200] === 1);
+  check('it turns real a little at a time, and never back', looks.every((v, i) => !i || (v >= looks[i - 1] && v - looks[i - 1] < 0.02)));
+  let sound = true;
+  world.scene.traverse((o) => {
+    const a = o.geometry?.attributes;
+    if (!a?.aAt) return;
+    for (const k of ['position', 'aAt', 'aUp']) if (a[k].count !== a.position.count || a[k].array.some(v => !Number.isFinite(v))) sound = false;
+  });
+  check('every shape knows its blocky and its real self', sound);
   check('it can be taken down again', (() => { world.dispose(); return true; })());
 }
 // The controller in "Also in your bag": one stop per row, each lighting a part.
@@ -52,6 +63,8 @@ function check(name, cond, extra = '') {
   const loud = (i) => { pad.pose(i, 1, 0); let n = 0; pad.group.traverse((o) => { if (o.material?.type === 'MeshBasicMaterial') n = Math.max(n, ...o.material.color.toArray()); }); return n; };
   check('every stop poses, apart and whole', STOPS.every((_, i) => { pad.pose(i, 0, 1); pad.pose(i + 0.5, 1, 1); return pad.group.children.every(g => Number.isFinite(g.position.z)); }));
   check('the part being read about is the brightest', STOPS.every((st, i) => st.part === 'seam' || loud(i) > 1.5));
+  const turns = Array.from({ length: 101 }, (_, i) => { pad.pose(i / 20, 1, 0); return pad.real(); });
+  check('the controller turns real down the list', turns[0] < 0.05 && turns[100] === 1 && turns.every((v, i) => !i || (v >= turns[i - 1] && v - turns[i - 1] < 0.05)));
   check('Stealth turns the lights down', loud(4) < 0.5);
   pad.dispose();
 }
