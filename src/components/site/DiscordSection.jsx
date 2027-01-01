@@ -32,8 +32,8 @@ export default function DiscordSection() {
           <p>
             {HOW_DEMO.gist} Later on,{' '}
             <button type="button" className={`s-bar${open ? ' is-open' : ''}`} aria-expanded={open} onClick={() => setOpen(o => !o)}>
-              {open ? LATE : <><span className="sr-only">Spoiler, covered. Press to look.</span><span aria-hidden="true" data-blank={LATE.replace(/\S/g, '\u2007')} /></>}
-            </button>.
+              {open ? `${LATE}.` : <><span className="sr-only">Spoiler, covered. Press to look.</span><span aria-hidden="true" data-blank={LATE.replace(/\S/g, '\u2007')} /></>}
+            </button>
           </p>
           <p className="s-chat__note">Spoilers hidden past: {HOW_DEMO.where}</p>
         </div>

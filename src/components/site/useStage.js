@@ -46,12 +46,14 @@ export default function useStage({ rootRef, game, line, calm }) {
     let p = null;
     let y0 = window.scrollY;
     let shown = -2;
+    let at = 0;
     let dead = false;
 
     const fail = () => {
       cancelAnimationFrame(raf);
       scene?.dispose();
       scene = sceneRef.current = null;
+      canvas.style.transform = '';
       if (hero) { hero.removeAttribute('style'); hero.inert = false; }
       if (!dead) setMode('flat');
     };
@@ -86,10 +88,14 @@ export default function useStage({ rootRef, game, line, calm }) {
       y0 = window.scrollY;
       const e = last.getBoundingClientRect();
       const end = e.top < vh && e.bottom > 0;
+      // In the closing the drawing travels with the section, so its horizon
+      // stays under the same words all the way through.
+      const lift = end ? e.top : 0;
+      if (lift !== at) { at = lift; canvas.style.transform = lift ? `translateY(${lift}px)` : ''; }
       if (r.bottom <= 0 && !end) return; // nothing of it is on screen
       const box = (end ? last.querySelector('.s-hang') : near).getBoundingClientRect();
       const slide = end ? 0 : (o - 1) * 70;
-      scene.frame(dt, { p: end ? 0 : p, rect: { left: box.left - slide, top: box.top, width: box.width, height: box.height }, speed });
+      scene.frame(dt, { p: end ? 0 : p, rect: { left: box.left - slide, top: box.top - lift, width: box.width, height: box.height }, speed });
     };
 
     const begin = async () => {
