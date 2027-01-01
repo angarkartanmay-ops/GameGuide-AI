@@ -64,7 +64,8 @@ export const streetMaterial = (dial) => new ShaderMaterial({
         vec2 rough = ((mid.rg * 2.0 - 1.0) * 0.18 + (fine.rg * 2.0 - 1.0) * 0.3) * (1.0 - pool) * calm;
         vec2 lean = rough + drops(vAt.xz) * 0.05 * calm * (0.25 + pool) * smoothstep(0.5, 1.0, uReal);
         float fresnel = mix(0.035, 1.0, pow(1.0 - clamp(eye.y, 0.0, 1.0), 5.0));
-        vec3 seen = dusk(0.05);
+        vec3 sky = dusk(max(eye.y, 0.0) + 0.02); // all a device without reflections sees in it
+        vec3 seen = sky;
         if (uMirrorOn > 0.0) {
           vec4 m = uMirrorAt * vec4(vAt, 1.0);
           vec2 at = m.xy / m.w;
@@ -74,7 +75,7 @@ export const streetMaterial = (dial) => new ShaderMaterial({
           seen = textureLod(uMirror, at + off, blur).rgb * 0.5
             + textureLod(uMirror, at + off + vec2(0.0, 0.018) * (1.0 - pool), blur).rgb * 0.25
             + textureLod(uMirror, at + off - vec2(0.0, 0.018) * (1.0 - pool), blur).rgb * 0.25;
-          seen = mix(dusk(0.05), min(seen, vec3(6.0)), uMirrorOn);
+          seen = mix(sky, min(seen, vec3(6.0)), uMirrorOn);
         }
         float stone = 0.35 + 0.9 * fine.b * mid.b;
         float crack = smoothstep(0.035, 0.0, abs(mid.b - 0.5)) * smoothstep(0.5, 0.62, big.b) * calm;
