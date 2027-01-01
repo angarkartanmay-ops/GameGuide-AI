@@ -36,18 +36,30 @@ const face = (w, h) => {
 };
 
 /** Break text into at most `max` lines that fit, shrinking the type if needed. */
+function wrap(g, text, width) {
+  const lines = [];
+  let line = '';
+  for (const word of text.split(/\s+/)) {
+    const next = line ? `${line} ${word}` : word;
+    if (g.measureText(next).width <= width || !line) line = next;
+    else { lines.push(line); line = word; }
+  }
+  lines.push(line);
+  return lines;
+}
+
 function fitText(g, text, width, max, size) {
   for (let px = size; px > 30; px -= 4) {
     g.font = `800 ${px}px Archivo, sans-serif`;
-    const lines = [];
-    let line = '';
-    for (const word of text.split(/\s+/)) {
-      const next = line ? `${line} ${word}` : word;
-      if (g.measureText(next).width <= width || !line) line = next;
-      else { lines.push(line); line = word; }
+    let lines = wrap(g, text, width);
+    if (lines.length > max || lines.some(l => g.measureText(l).width > width)) continue;
+    // Even lines: the narrowest column that needs no more of them.
+    for (let w = width * 0.95; w > width * 0.3; w *= 0.95) {
+      const tighter = wrap(g, text, w);
+      if (tighter.length > lines.length || tighter.some(l => g.measureText(l).width > w)) break;
+      lines = tighter;
     }
-    lines.push(line);
-    if (lines.length <= max && lines.every(l => g.measureText(l).width <= width)) return { px, lines };
+    return { px, lines };
   }
   return { px: 30, lines: [text.slice(0, 40)] };
 }

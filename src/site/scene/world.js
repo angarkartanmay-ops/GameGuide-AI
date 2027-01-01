@@ -192,8 +192,8 @@ const KEYS = [
   { p: 0.66, s: 14.2, lead: 12, az: -22, el: 30, dist: 14, flag: 1, gate: 1, lift: 1, cover: 1 },
   { p: 0.76, s: CHEST_AT, lead: 9, az: 26, el: 30, dist: 13, gate: 1, lift: 1, cover: 1, chest: 1, flag: 1 },
   { p: 0.82, s: CHEST_AT, lead: 9, az: 32, el: 31, dist: 12.6, gate: 1, lift: 1, cover: 1, chest: 1, flag: 1 },
-  { p: 0.93, s: 29, lead: 40, az: 0, el: 84, dist: 30, top: 1 },
-  { p: 1.00, s: 29, lead: 40, az: 0, el: 88, dist: 29, top: 1 },
+  { p: 0.93, s: 29, lead: 40, az: 0, el: 84, dist: 33, top: 1 },
+  { p: 1.00, s: 29, lead: 40, az: 0, el: 88, dist: 32, top: 1 },
 ];
 const FIELDS = ['s', 'lead', 'az', 'el', 'dist', 'hero', 'books', 'flag', 'gate', 'lift', 'cover', 'chest', 'top'];
 
@@ -490,7 +490,7 @@ export function buildWorld() {
     // Leave room for the caption: beside the scene, or under it on a phone.
     const shift = 1 - k.hero;
     const vw = 1000 * aspect; // setViewOffset takes the aspect from its size
-    if (wide) camera.setViewOffset(vw, 1000, -0.17 * vw * shift, 0, vw, 1000);
+    if (wide) camera.setViewOffset(vw, 1000, -0.19 * vw * shift, -26 * up, vw, 1000);
     else camera.setViewOffset(vw, 1000, 0, 150 * shift, vw, 1000);
     camera.updateProjectionMatrix();
 

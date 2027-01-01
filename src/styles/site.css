@@ -167,7 +167,8 @@ html:has(.site) ::-webkit-scrollbar-thumb { background: #1c3fa8; }
 .is-gl .s-stage { position: sticky; top: 0; height: 100svh; min-height: 560px; overflow: clip; }
 .is-gl .s-ride .s-hero { min-height: 100%; height: 100%; }
 .is-gl .s-beats li {
-  position: absolute; left: var(--pad); top: 50%; width: min(35vw, 500px); color: var(--on-sea); visibility: hidden; opacity: 0;
+  position: absolute; left: calc(var(--pad) - 30px); top: 50%; width: min(36vw, 520px); padding: 30px 30px 34px; border-radius: 18px;
+  background: var(--deep); color: var(--on-sea); visibility: hidden; opacity: 0;
   transform: translateY(-20%); transition: opacity 0.3s, visibility 0.3s, transform 0.8s var(--out); pointer-events: none;
 }
 .is-gl .s-beats .is-past { transform: translateY(-80%); }

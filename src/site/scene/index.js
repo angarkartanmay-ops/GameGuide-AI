@@ -2,7 +2,7 @@
 // (world.js), then the cartridge over it, pinned to an ordinary page element
 // so the layout stays in CSS. Loaded lazily; the page is complete without it.
 
-import { DirectionalLight, HemisphereLight, PCFSoftShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
+import { DirectionalLight, HemisphereLight, PCFShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
 import { buildWorld } from './world.js';
 import { buildCartridge } from './cartridge.js';
 
@@ -15,7 +15,7 @@ export default function createScene(canvas) {
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.autoClear = false;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.shadowMap.type = PCFShadowMap;
 
   const world = buildWorld();
   const cart = buildCartridge();
