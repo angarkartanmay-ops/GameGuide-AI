@@ -97,6 +97,9 @@
   position: relative; z-index: 2; flex: none; display: flex; align-items: center; gap: 12px; margin: 0 clamp(14px, 2.4vw, 32px); padding: 6px 6px 6px 16px;
   border: 2px dashed var(--cx-line); border-radius: 14px; animation: cx-in 400ms ease 420ms both;
 }
+/* Nothing to switch: Stealth has one look. */
+.is-stealth .gg-round { display: none; }
+.is-stealth .fb-overlay { background: rgb(0 0 0 / 0.66); }
 /* A record dot, struck through: nothing is being recorded. */
 .cx-stealth__rec, .cx-context__eye { position: relative; flex: none; width: 14px; height: 14px; border: 2px solid currentColor; border-radius: 50%; }
 .cx-stealth__rec::after, .cx-context__eye::after { content: ''; position: absolute; left: 50%; top: -5px; width: 2px; height: 20px; margin-left: -1px; background: currentColor; rotate: 45deg; }

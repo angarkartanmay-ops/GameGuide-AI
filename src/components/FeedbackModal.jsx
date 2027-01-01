@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Star, Camera, Upload, Check, Loader2, Copy, ExternalLink } from 'lucide-react';
 import { submitFeedback, buildShareUrl, captureScreenshot } from '../services/feedbackService';
 
@@ -128,7 +129,8 @@ export default function FeedbackModal({ isOpen, onClose, sessionId }) {
 
   const displayRating = hoverRating || rating;
 
-  return (
+  // Drawn on the screen itself, not inside the footer row its button sits in.
+  return createPortal(
     <div
       className="fb-overlay"
       ref={overlayRef}
@@ -346,6 +348,7 @@ export default function FeedbackModal({ isOpen, onClose, sessionId }) {
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.querySelector('.codex') || document.body,
   );
 }
