@@ -43,6 +43,9 @@
   background: var(--cx-bg); color: var(--cx-ink); font: 400 17px/1.5 var(--cx-body);
   transition: --cx-accent 700ms ease;
 }
+[data-theme='dim'] .codex { --cx-accent: color-mix(in oklab, var(--codex-accent, #ffe81f) 70%, #6f6c86); }
+[data-theme='dim'] .codex .cart { filter: saturate(0.6) brightness(0.85); }
+
 /* Stealth: the same screen with the colour drained out of it. */
 .codex.is-stealth {
   --cx-accent: #d6d6da; --cx-accent-ink: #d6d6da; --cx-on-accent: #18181a;

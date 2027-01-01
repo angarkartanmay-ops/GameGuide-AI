@@ -399,6 +399,8 @@ html:has(.site) ::-webkit-scrollbar-thumb { background: #352d84; }
 .s-prose { max-width: 46rem; font-size: 1.1rem; line-height: 1.62; color: #cfcdf3; }
 .s-prose > section { margin-bottom: 64px; }
 .s-prose p { margin: 0 0 1.05em; }
+.s-page :is(h2, h3) { color: var(--text); }
+.s-page-head::before { opacity: 0.45; }
 .s-prose strong { color: var(--text); font-weight: 650; }
 .s-prose code { padding: 0.12em 0.42em; background: var(--raise); color: var(--text); }
 .s-numbered { display: grid; gap: 20px; margin: 0; padding: 0; list-style: none; counter-reset: n; }
