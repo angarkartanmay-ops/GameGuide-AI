@@ -1,11 +1,11 @@
-/* A game cartridge in CSS. --cart is the plastic (the game's accent). The body
-   is clipped to the mark's 45° corner, so its thickness is drawn by a second
-   clipped copy behind it rather than a box-shadow. */
+/* A game cartridge in CSS: dark plastic with a lit seam. --cart is the light
+   (the game's accent). The body is clipped to the mark's 45° corner, so the
+   seam is a slightly larger clipped copy behind it rather than a border. */
 .cart {
-  --cart: #ffc428;
+  --cart: #ffe81f;
   --cut: 12%;
   position: relative; display: block; width: 100%; aspect-ratio: 1 / 1.2;
-  filter: drop-shadow(0 14px 14px rgb(13 26 63 / 0.28));
+  filter: drop-shadow(0 0 16px color-mix(in srgb, var(--cart) 42%, transparent));
   container-type: inline-size;
 }
 .cart--tall { aspect-ratio: 1 / 1.36; }
@@ -13,20 +13,20 @@
   position: absolute; inset: 0;
   clip-path: polygon(var(--cut) 0, 100% 0, 100% 90%, 91% 90%, 91% 100%, 9% 100%, 9% 90%, 0 90%, 0 calc(var(--cut) * 0.83));
 }
-.cart::before { content: ''; background: color-mix(in oklab, var(--cart) 62%, #0d1a3f); translate: -3.2cqi 2.4cqi; }
-.cart__body { display: flex; flex-direction: column; background: var(--cart); padding: 5% 9% 14%; }
+.cart::before { content: ''; background: var(--cart); scale: 1.028 1.024; }
+.cart__body { display: flex; flex-direction: column; background: linear-gradient(155deg, #2a2370, #141036 60%); padding: 5% 9% 14%; }
 .cart__grip {
   flex: none; height: 9cqi; margin: 0 8% 4cqi 14%;
-  background: repeating-linear-gradient(color-mix(in oklab, var(--cart) 64%, #0d1a3f) 0 1.2cqi, transparent 1.2cqi 2.7cqi);
+  background: repeating-linear-gradient(color-mix(in oklab, var(--cart) 55%, #141036) 0 1.2cqi, transparent 1.2cqi 2.7cqi);
 }
 .cart__label {
   position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
-  background: #fbfcff; border-radius: 1.6cqi;
+  background: #08071a; box-shadow: 0 0 0 1cqi var(--cart);
 }
 .cart__label img { display: block; width: 100%; flex: 1 1 60%; min-height: 0; object-fit: cover; object-position: 50% 25%; }
 .cart__line {
   flex: 0 1 auto; display: flex; align-items: center; min-height: 38%; padding: 4cqi 5cqi;
-  border-top: 1.2cqi solid #0d1a3f; color: #0d1a3f;
-  font: 800 10.5cqi/1.02 'Archivo', system-ui, sans-serif; letter-spacing: -0.03em; text-wrap: balance;
+  border-top: 1.2cqi solid var(--cart); color: #eef0ff;
+  font: 800 9.6cqi/1.06 'Tektur', system-ui, sans-serif; letter-spacing: -0.02em; text-wrap: balance;
 }
 .cart__label:not(:has(img)) .cart__line { min-height: 100%; border-top: 0; }

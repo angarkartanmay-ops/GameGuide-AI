@@ -27,10 +27,12 @@ function Safe({ name, children }) {
 }
 
 /**
- * The landing page. A cartridge over a cobalt sea; scroll and it drops in, a
- * level rises and you follow the diamond through what GameGuide does, until
- * the level turns out to be the logo. Below it, things to press. The 3D layer
- * is an extra (useStage): the page is whole without it.
+ * The landing page. A cartridge over a data grid at night; scroll and it plugs
+ * in, a level rises and you follow the diamond through what GameGuide does,
+ * until the level turns out to be the logo. Below it, things to press and a
+ * controller that comes apart. The 3D layer is an extra (useStage): the page
+ * is whole without it. Two 3D parts always have a full opaque screen between
+ * them, because they share one canvas.
  */
 export default function LandingPage({ onEnter, onNavigate }) {
   const calm = useCalm();
@@ -100,9 +102,9 @@ export default function LandingPage({ onEnter, onNavigate }) {
       <main id="main">
         <Hero {...cart} />
         <Safe name="games"><GamesSection games={daily.hero} today={daily.source === 'steam'} onAsk={start} /></Safe>
+        <Safe name="kit"><KitSection onAsk={start} /></Safe>
         <Safe name="shield"><ShieldSection /></Safe>
         <Safe name="discord"><DiscordSection /></Safe>
-        <Safe name="kit"><KitSection onAsk={start} /></Safe>
         <Closing {...cart} />
       </main>
       <SiteFooter onNavigate={onNavigate} />

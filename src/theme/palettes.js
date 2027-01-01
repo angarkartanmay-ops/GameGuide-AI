@@ -1,17 +1,18 @@
-// Day and night, for the chat. The colours are in index.css; GROUND is the
-// one value script needs, for the browser's own bar.
+// How much the chat glows: full neon, or turned down for a long read. The
+// colours are in index.css; GROUND is the one value script needs, for the
+// browser's own bar.
 
-export const THEMES = ['day', 'night'];
-export const GROUND = { day: '#dde7f7', night: '#0c1433' };
+export const THEMES = ['neon', 'dim'];
+export const GROUND = { neon: '#08071a', dim: '#0c0b16' };
 const KEY = 'gg.theme';
 
-/** What the player picked, or what their device asks for. */
+/** What the player picked, or full neon. */
 export function readTheme() {
   try {
     const saved = localStorage.getItem(KEY);
     if (THEMES.includes(saved)) return saved;
-  } catch { /* storage blocked: go by the device */ }
-  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'night' : 'day';
+  } catch { /* storage blocked: full neon */ }
+  return 'neon';
 }
 
 export function saveTheme(theme) {

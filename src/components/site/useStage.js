@@ -37,6 +37,9 @@ export default function useStage({ rootRef, game, line, calm }) {
     const walk = $('.s-walk');
     const last = $('.s-last');
     const near = $('.s-ride .s-hang');
+    const kit = $('.s-kit');
+    const kitBox = $('.s-kit__pad');
+    const kitItems = [...root.querySelectorAll('.s-kit__list > li')];
     const beats = [...root.querySelectorAll('.s-beats > li')];
     const stop = new AbortController();
     const on = { signal: stop.signal, passive: true };
@@ -47,6 +50,7 @@ export default function useStage({ rootRef, game, line, calm }) {
     let y0 = window.scrollY;
     let shown = -2;
     let at = 0;
+    let turn = null;
     let dead = false;
 
     const fail = () => {
@@ -92,6 +96,20 @@ export default function useStage({ rootRef, game, line, calm }) {
       // stays under the same words all the way through.
       const lift = end ? e.top : 0;
       if (lift !== at) { at = lift; canvas.style.transform = lift ? `translateY(${lift}px)` : ''; }
+
+      // "Also in your bag": the controller, turned to whatever is being read.
+      const k = kit?.getBoundingClientRect();
+      if (k && k.top < vh && k.bottom > 0 && r.bottom <= 0 && !end) {
+        const eye = vh * (window.innerWidth <= 820 ? 0.62 : 0.5);
+        const rows = kitItems.map(el => el.getBoundingClientRect());
+        const goalAt = clamp(rows.reduce((sum, b) => sum + clamp((eye - b.top) / b.height), 0) - 0.5, 0, rows.length - 1);
+        turn = turn === null ? goalAt : turn + (goalAt - turn) * (1 - Math.exp(-dt * 7));
+        kitItems.forEach((el, i) => el.classList.toggle('is-on', rows[i].top <= eye && rows[i].bottom > eye));
+        const box = kitBox.getBoundingClientRect();
+        const open = clamp((vh * 0.9 - k.top) / (vh * 1.1)) * clamp((k.bottom - vh * 0.55) / (vh * 0.45));
+        scene.frame(dt, { p: 1, rect: null, speed, kit: { rect: box, at: turn, open } });
+        return;
+      }
       if (r.bottom <= 0 && !end) return; // nothing of it is on screen
       const box = (end ? last.querySelector('.s-hang') : near).getBoundingClientRect();
       const slide = end ? 0 : (o - 1) * 70;
@@ -102,7 +120,7 @@ export default function useStage({ rootRef, game, line, calm }) {
       try {
         const [{ default: create }] = await Promise.all([
           import('../../site/scene'),
-          within(document.fonts?.load?.('800 60px Archivo') || Promise.resolve(), 2500).catch(() => {}),
+          within(document.fonts?.load?.('800 60px Tektur') || Promise.resolve(), 2500).catch(() => {}),
         ]);
         if (dead) return;
         scene = create(canvas);

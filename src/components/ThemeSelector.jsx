@@ -1,11 +1,11 @@
 import React from 'react';
-import { Moon, Sun } from 'lucide-react';
+import { Zap, ZapOff } from 'lucide-react';
 
-/** Day or night: one button that says what pressing it gives you. */
+/** The glow: one button that says what pressing it gives you. */
 export default function ThemeSelector({ currentTheme, onThemeChange }) {
-  const next = currentTheme === 'night' ? 'day' : 'night';
-  const Icon = next === 'night' ? Moon : Sun;
-  const label = `Switch to ${next}`;
+  const next = currentTheme === 'dim' ? 'neon' : 'dim';
+  const Icon = next === 'dim' ? ZapOff : Zap;
+  const label = next === 'dim' ? 'Turn the glow down' : 'Turn the glow up';
   return (
     <button type="button" className="gg-round" onClick={() => onThemeChange(next)} aria-label={label} title={label}>
       <Icon size={19} aria-hidden="true" />

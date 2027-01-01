@@ -1,33 +1,41 @@
 @import "tailwindcss";
 @config "../tailwind.config.js";
 
-/* Global styles: day and night, the page base, and what shows while a view
-   loads or fails. The landing and text pages (site.css) are always day; the
-   chat (codex.css) follows the theme. */
+/* Global styles: the two glow levels, the page base, and what shows while a
+   view loads or fails. The landing and text pages (site.css) are always at full
+   glow; the chat (codex.css) follows the setting. */
 
-:root, [data-theme='day'] {
-  --bg-color: #dde7f7;
-  --panel: #fbfcff;
-  --sea: #1c3fa8;
-  --text-primary: #0d1a3f;
-  --text-secondary: #41507b;
-  --line: #b3c3e6;
-  --field: #eef3ff;
-  --accent-1: #1c3fa8;
-  --gem: #ffc428;
-  --flag: #c93a24;
-  color-scheme: light;
+:root, [data-theme='neon'] {
+  --bg-color: #08071a;
+  --panel: #15123f;
+  --raise: #201b5c;
+  --deep: #0d0b29;
+  --text-primary: #eef0ff;
+  --text-secondary: #b3b0e6;
+  --line: #352d84;
+  --field: #0d0b2c;
+  --accent-1: #22e6ff;
+  --gem: #ffe81f;
+  --flag: #ff6aa9;
+  --pink: #ff2f92;
+  --glow: 1;
+  color-scheme: dark;
 }
-[data-theme='night'] {
-  --bg-color: #0c1433;
-  --panel: #18244f;
-  --sea: #1a3488;
-  --text-primary: #edf2ff;
-  --text-secondary: #afbde4;
-  --line: #34447c;
-  --field: #101a40;
-  --accent-1: #ffc428;
-  --flag: #ff8d78;
+/* Low glow: the same room with the signs turned down, for reading at night. */
+[data-theme='dim'] {
+  --bg-color: #0c0b16;
+  --panel: #191728;
+  --raise: #24213a;
+  --deep: #110f1e;
+  --text-primary: #dcdbea;
+  --text-secondary: #a5a2bf;
+  --line: #37334f;
+  --field: #110f1e;
+  --accent-1: #8fc6d1;
+  --gem: #d8c95c;
+  --flag: #d98fae;
+  --pink: #b05a80;
+  --glow: 0;
   color-scheme: dark;
 }
 
@@ -52,7 +60,7 @@ body {
   font-feature-settings: "ss01", "ss03", "cv11";
 }
 
-h1, h2, h3, h4, h5, h6 { font-family: 'Archivo', 'Geist', sans-serif; }
+h1, h2, h3, h4, h5, h6 { font-family: 'Tektur', 'Geist', sans-serif; }
 
 /* Visually hidden, still read aloud. Every view uses it, and each view's
    stylesheet loads with its own chunk, so it lives here. */
@@ -66,7 +74,7 @@ h1, h2, h3, h4, h5, h6 { font-family: 'Archivo', 'Geist', sans-serif; }
 
 /* The shape of a page while its chunk loads (components/RouteSkeleton). Shapes
    only, pulsing by opacity: cheap, and still under reduced motion. */
-.route-skeleton { min-height: 100dvh; background: linear-gradient(#dde7f7 68dvh, #1c3fa8 0); }
+.route-skeleton { min-height: 100dvh; background: linear-gradient(#08071a 68dvh, #0d0b29 0); }
 .route-skeleton.is-themed { background: var(--bg-color); }
 .route-skeleton__bar {
   display: flex; align-items: center; justify-content: space-between; height: 64px;
@@ -74,7 +82,7 @@ h1, h2, h3, h4, h5, h6 { font-family: 'Archivo', 'Geist', sans-serif; }
 }
 .route-skeleton i, .route-skeleton__body span {
   display: block; height: 20px; border-radius: 6px;
-  background: color-mix(in srgb, #41507b 20%, transparent);
+  background: color-mix(in srgb, #b3b0e6 24%, transparent);
   animation: route-pulse 1.6s ease-in-out infinite;
 }
 .route-skeleton__body {
@@ -95,31 +103,31 @@ h1, h2, h3, h4, h5, h6 { font-family: 'Archivo', 'Geist', sans-serif; }
 .gg-install__hint {
   position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 64px); transform: translateX(-50%); z-index: 40;
   width: min(320px, calc(100vw - 32px)); padding: 14px 48px 14px 16px; border-radius: 14px; text-align: left;
-  background: #0d1a3f; color: #eef3ff; font: 14px/1.55 'Geist', system-ui, sans-serif; letter-spacing: 0; text-transform: none;
-  box-shadow: 0 0 0 1px #4a6bd0, 0 24px 50px -20px #060f33;
+  background: #15123f; color: #eef0ff; font: 14px/1.55 'Geist', system-ui, sans-serif; letter-spacing: 0; text-transform: none;
+  box-shadow: 0 0 0 2px #22e6ff, 0 24px 50px -20px #000010;
 }
-.gg-install__title { margin: 0 0 8px; font-weight: 600; color: #eef3ff; }
+.gg-install__title { margin: 0 0 8px; font-weight: 600; color: #eef0ff; }
 .gg-install__hint ol { margin: 0; padding-left: 20px; list-style: decimal; }
 .gg-install__hint li + li { margin-top: 4px; }
 .gg-install__hint svg { display: inline-block; vertical-align: -3px; }
 .gg-install__hint .gg-install__close {
   position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 44px; height: 44px;
-  padding: 0; border: 0; border-radius: 10px; background: transparent; color: #c3d0f5; cursor: pointer;
+  padding: 0; border: 0; border-radius: 10px; background: transparent; color: #b3b0e6; cursor: pointer;
 }
-.gg-install__hint .gg-install__close:hover { color: #eef3ff; }
-.gg-install__hint .gg-install__close:focus-visible { outline: 2px solid #ffc428; outline-offset: -4px; }
+.gg-install__hint .gg-install__close:hover { color: #eef0ff; }
+.gg-install__hint .gg-install__close:focus-visible { outline: 2px solid #ffe81f; outline-offset: -4px; }
 
 /* When a view cannot load: a way out. */
 .route-error { min-height: 100dvh; display: grid; place-items: center; padding: 0 20px; background: var(--bg-color); color: var(--text-primary); }
 .route-error__box { max-width: 560px; }
-.route-error h1 { margin: 0 0 14px; font: 800 clamp(34px, 6vw, 56px)/0.98 'Archivo', system-ui, sans-serif; letter-spacing: -0.04em; }
+.route-error h1 { margin: 0 0 14px; font: 800 clamp(34px, 6vw, 56px)/0.98 'Tektur', system-ui, sans-serif; letter-spacing: -0.02em; }
 .route-error p { margin: 0 0 28px; font-size: 17px; line-height: 1.55; color: var(--text-secondary); }
 .route-error__actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .route-error button {
   min-height: 50px; padding: 0 24px; border: 2px solid currentColor; border-radius: 12px;
   background: none; color: inherit; font-size: 16px; font-weight: 650; cursor: pointer;
 }
-.route-error button.is-primary { border-color: #ffc428; background: #ffc428; color: #0d1a3f; }
+.route-error button.is-primary { border-color: #ffe81f; background: #ffe81f; color: #08071a; }
 .route-error button:focus-visible { outline: 2px solid var(--accent-1); outline-offset: 3px; }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }

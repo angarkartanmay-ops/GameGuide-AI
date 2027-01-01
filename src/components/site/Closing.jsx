@@ -3,7 +3,7 @@ import AskForm from './AskForm';
 import Hang from './Hang';
 import LiveCount from './LiveCount';
 
-/** The last screen: the same sea, the same cartridge, one more chance to ask. */
+/** The last screen: the same grid, the same cartridge, one more chance to ask. */
 export default function Closing({ game, line, sceneRef, onNext, onAsk, onType }) {
   return (
     <section id="start" className="s-last" aria-labelledby="start-title">

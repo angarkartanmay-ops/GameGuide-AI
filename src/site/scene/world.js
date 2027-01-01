@@ -1,32 +1,62 @@
-// The level the landing page walks you through: a small island chain in a
-// cobalt sea, laid out as the GameGuide mark. You only see that at the end,
-// from above, when the yellow diamond you followed lands in its place.
+// The level the landing page walks you through: a chain of dark slabs with lit
+// edges, hanging over a data grid at night, laid out as the GameGuide mark. You
+// only see that at the end, from above, when the yellow diamond you followed
+// lands in its place and the whole path powers on.
+//
+// Each neon has one job. Cyan is the way you have come, yellow is you and what
+// is yours, pink is what stays covered. Violet has not been reached yet.
 //
 // This file builds the three.js objects and poses them for a scroll position.
 // It owns no renderer, canvas or listeners, so it can be built and checked
-// without a browser (tests/scene.test.mjs). scene/index.js draws it.
+// without a browser (tests/site.test.mjs). scene/index.js draws it.
 
 import {
-  BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
-  ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial,
-  MeshLambertMaterial, Object3D, PerspectiveCamera, PlaneGeometry, RepeatWrapping, Scene, ShadowMaterial, Shape,
-  IcosahedronGeometry, SRGBColorSpace, Vector3,
+  AdditiveBlending, BackSide, BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry,
+  DirectionalLight, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, Mesh,
+  MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PointLight, RepeatWrapping,
+  Scene, ShaderMaterial, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3,
 } from 'three';
 import { G_PATH, G_STROKE, DIAMOND } from '../brandMark.js';
 
 export const COLORS = {
-  sky: '#dde7f7', sea: '#1c3fa8', deep: '#142f82', ink: '#0d1a3f', paper: '#fbfcff',
-  gem: '#ffc428', flag: '#f2553d', side: '#a9bde9', leaf: '#2f9c7a', wave: '#4a6bd0',
+  void: '#08071a', deep: '#0d0b29', slab: '#1a1648', side: '#0e0b2c', text: '#eef0ff',
+  cyan: '#22e6ff', pink: '#ff2f92', gem: '#ffe81f', violet: '#6b4dff',
 };
 
 const UNIT = 20; // mark units (the 512 grid) per world unit
 const TILE = 27; // target tile length, in mark units
-/** Where the sea meets the sky on the first screen; --horizon in site.css is the same. */
+/** Where the grid meets the sky on the first screen; --horizon in site.css is the same. */
 export const HORIZON = 0.68;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const mix = (a, b, t) => a + (b - a) * t;
 const ease = (t) => t * t * (3 - 2 * t);
 const spring = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.cos(t * Math.PI * 2.2) * Math.exp(-4.4 * t) * (1 - t));
+
+/** A lit surface. Above 1 it is brighter than the screen, which is what the bloom picks up. */
+export const neon = (color, power = 1.7, extra) => new MeshBasicMaterial({ color: new Color(color).multiplyScalar(power), ...extra });
+
+/** Many thin bars in one draw call. list: [x, y, z, width, height, depth]. */
+export function bars(list, material) {
+  const m = new InstancedMesh(new BoxGeometry(1, 1, 1), material, list.length);
+  const o = new Object3D();
+  list.forEach(([x, y, z, w, h, d], i) => {
+    o.position.set(x, y, z);
+    o.scale.set(w, h, d);
+    o.updateMatrix();
+    m.setMatrixAt(i, o.matrix);
+  });
+  m.frustumCulled = false;
+  return m;
+}
+
+/** The twelve edges of a box, as bars. */
+export function edges(w, h, d, t, material) {
+  const list = [];
+  for (const a of [-1, 1]) for (const b of [-1, 1]) {
+    list.push([0, (a * h) / 2, (b * d) / 2, w + t, t, t], [(a * w) / 2, 0, (b * d) / 2, t, h + t, t], [(a * w) / 2, (b * h) / 2, 0, t, t, d + t]);
+  }
+  return bars(list, material);
+}
 
 // ─── The path, from the brand mark ─────────────────────────────────────────
 
@@ -101,8 +131,25 @@ function prism(quad, cx, cz, inset, top, bottom) {
   return g;
 }
 
+/** The lit edge of a tile: a flat ring just inside its outline. */
+function rim(quad, cx, cz, a, b, y) {
+  const at = (inset) => quad.map(([x, z]) => {
+    const d = Math.hypot(x - cx, z - cz);
+    return [x - cx - ((x - cx) / d) * inset, y, z - cz - ((z - cz) / d) * inset];
+  });
+  const [o, n] = [at(a), at(b)];
+  const pos = [];
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    pos.push(...o[i], ...o[j], ...n[j], ...o[i], ...n[j], ...n[i]);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  return g;
+}
+
 /** A diamond: the mark's rounded square, turned 45°, centred on the origin. */
-function diamondGeometry(depth) {
+export function diamondGeometry(depth) {
   const s = DIAMOND.size / UNIT / 2;
   const r = (DIAMOND.rx * 1.6) / UNIT;
   const sh = new Shape();
@@ -138,10 +185,10 @@ function hatch() {
   const c = canvas(128, 128);
   if (!c) return null;
   const g = c.getContext('2d');
-  g.fillStyle = COLORS.ink;
+  g.fillStyle = '#2a0730';
   g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = '#33477f';
-  g.lineWidth = 22;
+  g.strokeStyle = COLORS.pink;
+  g.lineWidth = 15;
   for (let i = -128; i < 256; i += 64) {
     g.beginPath();
     g.moveTo(i - 20, 148);
@@ -153,21 +200,138 @@ function hatch() {
   return t;
 }
 
-/** One page of something it read: a coloured masthead, then lines of text. */
+/** One screen of something it read: a lit masthead, then lines of text. */
 function page(color, title) {
   const c = canvas(256, 340);
   if (!c) return null;
   const g = c.getContext('2d');
-  g.fillStyle = COLORS.paper;
+  g.fillStyle = '#0d0b2c';
   g.fillRect(0, 0, 256, 340);
   g.fillStyle = color;
   g.fillRect(0, 0, 256, 84);
-  g.fillStyle = color === COLORS.gem ? COLORS.ink : '#fff';
-  g.font = '700 36px Archivo, sans-serif';
-  g.fillText(title, 20, 55);
-  g.fillStyle = '#b4c4e6';
-  [200, 216, 176, 210, 120, 204, 188].forEach((w, i) => g.fillRect(20, 112 + i * 30, w, 12));
+  g.fillStyle = COLORS.void;
+  g.font = '800 40px Tektur, sans-serif';
+  g.fillText(title, 20, 57);
+  [200, 216, 176, 210, 120, 204, 188].forEach((w, i) => {
+    g.fillStyle = i === 3 ? color : '#5d55b8';
+    g.fillRect(20, 112 + i * 30, w, 11);
+  });
   return texture(c);
+}
+
+/** Office windows, mostly dark. */
+function windows(rand) {
+  const c = canvas(128, 256);
+  if (!c) return null;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0b0926';
+  g.fillRect(0, 0, 128, 256);
+  for (let y = 6; y < 256; y += 16) for (let x = 6; x < 128; x += 16) {
+    const r = rand();
+    if (r > 0.42) continue;
+    g.fillStyle = r < 0.03 ? COLORS.gem : r < 0.07 ? COLORS.pink : r < 0.14 ? COLORS.cyan : r < 0.25 ? '#4a3fae' : '#231d63';
+    g.fillRect(x, y, 7, 5);
+  }
+  const t = texture(c);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** The skyline: every tower in one mesh, windows at the same size on all of them. */
+function cityGeometry(rand) {
+  const pos = [];
+  const uv = [];
+  const quad = (a, b, c, d, w, h) => {
+    pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+    const [u, v] = [Math.round(w * 0.6) / 8, Math.round(h * 0.7) / 16];
+    uv.push(0, 0, u, 0, u, v, 0, 0, u, v, 0, v);
+  };
+  for (let i = 0; i < 170; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = 84 + rand() * 150;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    const w = 5 + rand() * 9;
+    const d = 5 + rand() * 9;
+    // Low behind the headline, taller to the right of it.
+    const ahead = z < -40 && x < 26 ? 0.42 : 1;
+    const h = (9 + rand() ** 2 * 44) * ahead;
+    const [l, e, n, f] = [x - w / 2, x + w / 2, z + d / 2, z - d / 2];
+    quad([l, 0, n], [e, 0, n], [e, h, n], [l, h, n], w, h);
+    quad([e, 0, f], [l, 0, f], [l, h, f], [e, h, f], w, h);
+    quad([e, 0, n], [e, 0, f], [e, h, f], [e, h, n], d, h);
+    quad([l, 0, f], [l, 0, n], [l, h, n], [l, h, f], d, h);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  return g;
+}
+
+// ─── Two small shaders ─────────────────────────────────────────────────────
+
+const GLOW = /* glsl */`
+  const vec3 VOID = vec3(0.0024, 0.0021, 0.0103);
+  vec3 dusk(float h) {
+    return VOID + vec3(0.10, 0.045, 0.42) * exp(-h * 7.0) * 0.55 + vec3(1.0, 0.03, 0.32) * exp(-h * 34.0) * 0.34;
+  }`;
+
+/** Night sky with the city's glow along the bottom of it. */
+const skyMaterial = () => new ShaderMaterial({
+  side: BackSide,
+  depthWrite: false,
+  vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: /* glsl */`
+    varying vec3 vDir;${GLOW}
+    void main() {
+      gl_FragColor = vec4(dusk(max(0.0, normalize(vDir).y)), 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+
+/** The floor: a lit grid that dims with distance, and a wave that runs out from where the cartridge lands. */
+const gridMaterial = () => new ShaderMaterial({
+  uniforms: { uRing: { value: 0 }, uTime: { value: 0 }, uHere: { value: new Vector3() } },
+  vertexShader: 'varying vec3 vAt; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vAt = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+  fragmentShader: /* glsl */`
+    varying vec3 vAt;
+    uniform float uRing; uniform float uTime; uniform vec3 uHere;${GLOW}
+    float grid(vec2 p, float size, float px) {
+      vec2 q = p / size;
+      vec2 w = fwidth(q);
+      vec2 d = abs(fract(q - 0.5) - 0.5) / max(w * px, vec2(1e-5));
+      vec2 l = (1.0 - min(d, 1.0)) * (1.0 - smoothstep(0.25, 0.9, w));
+      return max(l.x, l.y);
+    }
+    void main() {
+      float far = length(vAt.xz - cameraPosition.xz);
+      float r = length(vAt.xz);
+      float near = exp(-length(vAt.xz - uHere.xz) * 0.16);
+      vec3 c = VOID * 1.5 + vec3(0.012, 0.006, 0.05);
+      float g = grid(vAt.xz, 2.0, 1.3);
+      float G = grid(vAt.xz, 10.0, 1.9);
+      c += vec3(0.10, 0.06, 0.62) * g * 0.55 + vec3(0.02, 0.50, 0.95) * G * 0.5;
+      c += vec3(0.05, 0.7, 1.0) * g * near * 0.9;
+      float ring = uRing * 70.0;
+      float wave = smoothstep(5.0, 0.0, abs(r - ring)) * (1.0 - uRing) * step(0.001, uRing);
+      c += vec3(0.05, 0.8, 1.2) * wave * (0.25 + g * 2.4);
+      c = mix(c, dusk(0.0) * 0.8, smoothstep(30.0, 260.0, far));
+      gl_FragColor = vec4(c, 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+
+/** A shaft of light standing on y = 0: bright at the foot, gone at the top. */
+function shaft(radiusTop, radiusBottom, height, color, strength) {
+  const geo = new CylinderGeometry(radiusTop, radiusBottom, height, 20, 1, true);
+  geo.translate(0, height / 2, 0);
+  return new Mesh(geo, new ShaderMaterial({
+    transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
+    uniforms: { uColor: { value: new Color(color) }, uOn: { value: strength } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uOn; void main() { gl_FragColor = vec4(uColor * pow(1.0 - vUv.y, 1.8) * uOn, 1.0); }',
+  }));
 }
 
 // ─── The world ─────────────────────────────────────────────────────────────
@@ -211,177 +375,196 @@ export function poseAt(p) {
 
 export function buildWorld() {
   const scene = new Scene();
-  scene.background = new Color(COLORS.sky);
-  const camera = new PerspectiveCamera(34, 1, 0.5, 900);
+  scene.background = new Color(COLORS.void);
+  const camera = new PerspectiveCamera(34, 1, 0.5, 1200);
   const lambert = (color, extra) => new MeshLambertMaterial({ color, ...extra });
-  const shadow = (m) => { m.castShadow = true; m.receiveShadow = true; return m; };
-
-  const sun = new DirectionalLight('#fff6e0', 2.3);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 60 });
-  sun.shadow.bias = -0.0008;
-  sun.shadow.normalBias = 0.03;
-  scene.add(sun, sun.target, new HemisphereLight('#ffffff', '#8fa6e0', 2.1));
-
-  // The sea: a flat colour to a crisp horizon, a second sheet for shadows.
-  const sea = new Mesh(new PlaneGeometry(1600, 1600), new MeshBasicMaterial({ color: COLORS.sea }));
-  sea.rotation.x = -Math.PI / 2;
-  const shade = new Mesh(new PlaneGeometry(60, 60), new ShadowMaterial({ color: COLORS.deep, opacity: 0.75 }));
-  shade.rotation.x = -Math.PI / 2;
-  shade.position.y = 0.01;
-  shade.receiveShadow = true;
-  scene.add(sea, shade);
-
-  // Map-style wave ticks.
-  const waves = new InstancedMesh(new PlaneGeometry(1, 0.09), new MeshBasicMaterial({ color: COLORS.wave }), 130);
-  const dummy = new Object3D();
-  const spots = [];
   let seed = 7;
   const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  while (spots.length < 130) {
-    const x = (rand() - 0.5) * 90;
-    const z = (rand() - 0.5) * 90;
-    spots.push([x, z, 0.5 + rand() * 1.1, rand() * 6]);
-  }
-  scene.add(waves);
+  const dummy = new Object3D();
 
-  const tiles = buildTiles();
-  const topMat = lambert(COLORS.paper);
-  const sideMat = lambert(COLORS.side);
-  const hatchMap = hatch();
-  const lidMat = lambert(hatchMap ? '#ffffff' : COLORS.ink, { map: hatchMap });
-  const lidSide = lambert(COLORS.ink);
-  const island = new Group();
-  const ground = tiles.map((t) => {
-    const g = new Group();
-    g.position.set(t.cx, 0, t.cz);
-    g.add(shadow(new Mesh(prism(t.quad, t.cx, t.cz, 0.07, 0, -1.7), [topMat, sideMat])));
-    const lid = shadow(new Mesh(prism(t.quad, t.cx, t.cz, 0.05, 0.14, 0.02), [lidMat, lidSide]));
-    g.add(lid);
-    island.add(g);
-    return { g, lid };
+  // Moonlight from the left, the city's pink from the right.
+  const moon = new DirectionalLight('#7fb8ff', 1.5);
+  moon.position.set(-9, 14, 8);
+  const city = new DirectionalLight(COLORS.pink, 1.1);
+  city.position.set(12, 5, -6);
+  scene.add(moon, city, new HemisphereLight('#8f86ff', '#1a1250', 1.5));
+
+  const sky = new Mesh(new SphereGeometry(900, 24, 24), skyMaterial());
+  const floorMat = gridMaterial();
+  const floor = new Mesh(new PlaneGeometry(1600, 1600), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  const map = windows(rand);
+  const towers = new Mesh(cityGeometry(rand), new MeshBasicMaterial({ color: map ? '#ffffff' : '#0b0926', map }));
+  scene.add(sky, floor, towers);
+
+  // The mark's diamond as a sign on the skyline, behind the cartridge.
+  const sign = new Group();
+  const arm = (w, mat) => [0, 1, 2, 3].map((i) => {
+    const m = new Mesh(new BoxGeometry(62, w, w), mat);
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    m.position.set(Math.cos(a) * 31, Math.sin(a) * 31, 0);
+    m.rotation.z = a + Math.PI / 2;
+    return m;
   });
-  scene.add(island);
+  const inner = new Group();
+  inner.add(...arm(0.7, neon(COLORS.pink, 1.1)));
+  inner.scale.setScalar(0.74);
+  sign.add(...arm(1, neon(COLORS.pink, 1.9)), inner);
+  sign.position.set(52, 22, -170);
+  scene.add(sign);
 
-  // Trees, standing on tiles and off the walking line.
-  const leaf = lambert(COLORS.leaf);
-  const trunk = lambert('#8a5a3c');
-  const side = (i, k) => { // a point across the tile, k = -1 (left edge) to 1 (right)
-    const t = tiles[i];
-    return [Math.sin(t.angle) * -k * 1.5, Math.cos(t.angle) * k * 1.5];
-  };
-  [[1, -0.72, 1], [3, 0.7, 0.8], [4, -0.74, 1.15], [8, 0.72, 0.9], [12, -0.72, 1.1], [13, 0.74, 0.75], [18, 0.7, 1.05], [19, -0.74, 0.8], [24, -0.7, 1.1], [26, 0.74, 0.85]].forEach(([i, k, size]) => {
-    const tree = new Group();
-    const a = shadow(new Mesh(new ConeGeometry(0.5, 1, 7), leaf));
-    a.position.y = 0.85;
-    const b = shadow(new Mesh(new ConeGeometry(0.38, 0.8, 7), leaf));
-    b.position.y = 1.4;
-    const c = shadow(new Mesh(new CylinderGeometry(0.1, 0.12, 0.45, 6), trunk));
-    c.position.y = 0.2;
-    tree.add(a, b, c);
-    const [x, z] = side(i, k);
-    tree.position.set(x, 0, z);
-    tree.scale.setScalar(size * 0.8);
-    ground[i].g.add(tree);
-  });
-
-  // The three things it reads, standing in the water beside the path.
-  const books = [['Wiki', COLORS.flag], ['Patch', COLORS.gem], ['Web', COLORS.leaf]].map(([name, color], i) => {
-    const map = page(color, name);
-    const face = lambert(map ? '#ffffff' : color, { map });
-    const edge = lambert(COLORS.paper);
-    const m = shadow(new Mesh(new BoxGeometry(1.75, 2.3, 0.16), [edge, edge, edge, edge, face, edge]));
-    const t = tiles[5 + i * 1.5 | 0];
-    m.userData.home = new Vector3(t.cx - 2.9 + i * 1.15, 1.45, t.cz - 2.2 - i * 0.55 + (i === 0 ? 1.3 : 0));
+  // Traffic on the grid lines.
+  const cars = Array.from({ length: 84 }, (_, i) => ({
+    line: (Math.round((rand() - 0.5) * 44)) * 2, from: rand() * 120, speed: 7 + rand() * 16, long: 1.2 + rand() * 3.4, turn: i % 2, back: rand() > 0.5,
+  }));
+  const traffic = [COLORS.cyan, COLORS.pink].map((color, side) => {
+    const m = new InstancedMesh(new BoxGeometry(1, 1, 1), neon(color, 1.5), cars.length / 2);
+    m.frustumCulled = false;
+    m.userData.cars = cars.filter((_, i) => i % 4 < 2 === (side === 0));
     scene.add(m);
     return m;
   });
 
-  // Checkpoint flag.
+  const tiles = buildTiles();
+  const sideMat = lambert(COLORS.side);
+  const hatchMap = hatch();
+  const lidMat = new MeshBasicMaterial({ color: hatchMap ? '#ffffff' : COLORS.pink, map: hatchMap });
+  const lidSide = neon(COLORS.pink, 1.2);
+  const island = new Group();
+  const ground = tiles.map((t) => {
+    const g = new Group();
+    g.position.set(t.cx, 0, t.cz);
+    const top = lambert(COLORS.slab, { emissive: '#000000' });
+    const edge = neon(COLORS.violet, 1, { side: DoubleSide });
+    g.add(
+      new Mesh(prism(t.quad, t.cx, t.cz, 0.07, 0, -0.62), [top, sideMat]),
+      new Mesh(rim(t.quad, t.cx, t.cz, 0.08, 0.2, 0.012), edge),
+    );
+    const lid = new Mesh(prism(t.quad, t.cx, t.cz, 0.05, 0.14, 0.02), [lidMat, lidSide]);
+    g.add(lid);
+    island.add(g);
+    return { g, lid, top, edge };
+  });
+  scene.add(island);
+
+  // Relay posts, standing on tiles and off the walking line.
+  const postBody = lambert('#1d1850');
+  const postLight = neon(COLORS.violet, 1.9);
+  const side = (i, k) => { // a point across the tile, k = -1 (left edge) to 1 (right)
+    const t = tiles[i];
+    return [Math.sin(t.angle) * -k * 1.5, Math.cos(t.angle) * k * 1.5];
+  };
+  [[1, -0.72, 1], [3, 0.7, 0.7], [4, -0.74, 1.35], [8, 0.72, 0.9], [12, -0.72, 1.2], [13, 0.74, 0.65], [18, 0.7, 1.15], [19, -0.74, 0.7], [24, -0.7, 1.3], [26, 0.74, 0.8]].forEach(([i, k, size]) => {
+    const post = new Group();
+    const body = new Mesh(new CylinderGeometry(0.16, 0.22, size * 1.5, 6), postBody);
+    body.position.y = size * 0.75;
+    const ring = new Mesh(new CylinderGeometry(0.19, 0.19, 0.07, 6), postLight);
+    ring.position.y = size * 1.1;
+    const tip = new Mesh(new ConeGeometry(0.16, 0.34, 6), postLight);
+    tip.position.y = size * 1.5 + 0.22;
+    post.add(body, ring, tip);
+    const [x, z] = side(i, k);
+    post.position.set(x, 0, z);
+    ground[i].g.add(post);
+  });
+
+  // The three things it reads, projected beside the path.
+  const books = [['Wiki', COLORS.cyan], ['Patch', COLORS.gem], ['Web', COLORS.pink]].map(([name, color], i) => {
+    const art = page(color, name);
+    const m = new Group();
+    const screen = new Mesh(new PlaneGeometry(1.75, 2.3), new MeshBasicMaterial({ color: art ? '#ffffff' : '#0d0b2c', map: art, side: DoubleSide }));
+    const light = neon(color, 1.5);
+    const border = bars([[0, 1.17, 0, 1.86, 0.045, 0.045], [0, -1.17, 0, 1.86, 0.045, 0.045], [-0.91, 0, 0, 0.045, 2.38, 0.045], [0.91, 0, 0, 0.045, 2.38, 0.045]], light);
+    const beam = shaft(0.95, 0.12, 1.5, color, 0.5);
+    beam.position.y = -2.6;
+    m.add(screen, border, beam);
+    const t = tiles[5 + i * 1.5 | 0];
+    m.userData.home = new Vector3(t.cx - 2.9 + i * 1.15, 1.9, t.cz - 2.2 - i * 0.55 + (i === 0 ? 1.3 : 0));
+    scene.add(m);
+    return m;
+  });
+
+  // Checkpoint flag, with a shaft of light so you can find it again.
   const flag = new Group();
-  const pole = shadow(new Mesh(new CylinderGeometry(0.07, 0.07, 3, 8), lambert(COLORS.ink)));
+  const pole = new Mesh(new CylinderGeometry(0.05, 0.05, 3, 8), neon('#ffffff', 0.9));
   pole.position.y = 1.5;
   const clothShape = new Shape();
-  clothShape.moveTo(0, 0).lineTo(1.5, -0.5).lineTo(0, -1);
-  const cloth = shadow(new Mesh(new ExtrudeGeometry(clothShape, { depth: 0.06, bevelEnabled: false }), lambert(COLORS.flag)));
+  clothShape.moveTo(0, 0).lineTo(1.5, 0).lineTo(1.15, -0.5).lineTo(1.5, -1).lineTo(0, -1);
+  const cloth = new Mesh(new ExtrudeGeometry(clothShape, { depth: 0.06, bevelEnabled: false }), neon(COLORS.gem, 1.25));
   cloth.position.set(0.06, 2.95, -0.03);
-  flag.add(pole, cloth);
+  const beam = shaft(0.5, 0.5, 9, COLORS.gem, 0.55);
+  flag.add(pole, cloth, beam);
   const [fx, fz] = side(FLAG_AT, -0.66);
   flag.position.set(fx, 0, fz);
   ground[FLAG_AT].g.add(flag);
 
-  // The spoiler curtain: two posts and a hatched sheet across the path.
+  // The spoiler barrier: two pylons and a hatched field across the path.
   const gate = new Group();
   const gt = tiles[GATE_AT];
   gate.position.set(gt.cx, gt.y, gt.cz);
   gate.rotation.y = -gt.angle;
-  const post = lambert(COLORS.paper);
-  [-1.45, 1.45].forEach((z) => {
-    const m = shadow(new Mesh(new BoxGeometry(0.34, 3.5, 0.34), post));
-    m.position.set(0, 1.75, z);
-    const cap = shadow(new Mesh(new BoxGeometry(0.5, 0.2, 0.5), lambert(COLORS.gem)));
-    cap.position.set(0, 3.6, z);
-    gate.add(m, cap);
+  const metal = lambert('#221b5c');
+  const hot = neon(COLORS.pink, 2);
+  [-1.5, 1.5].forEach((z) => {
+    const m = new Mesh(new BoxGeometry(0.42, 3.7, 0.42), metal);
+    m.position.set(0, 1.85, z);
+    const strip = bars([[-0.22, 1.85, z, 0.04, 3.3, 0.1], [0.22, 1.85, z, 0.04, 3.3, 0.1], [0, 3.76, z, 0.5, 0.1, 0.5]], hot);
+    gate.add(m, strip);
   });
-  const beam = shadow(new Mesh(new BoxGeometry(0.3, 0.34, 3.2), post));
-  beam.position.y = 3.25;
-  const sheet = new Mesh(new PlaneGeometry(2.56, 3), lambert(hatchMap ? '#ffffff' : COLORS.ink, { map: hatchMap, side: DoubleSide }));
+  const beamTop = new Mesh(new BoxGeometry(0.3, 0.26, 3), metal);
+  beamTop.position.y = 3.35;
+  const sheet = new Mesh(new PlaneGeometry(2.56, 3), new MeshBasicMaterial({ color: hatchMap ? '#ffffff' : COLORS.pink, map: hatchMap, side: DoubleSide }));
   sheet.rotation.y = Math.PI / 2;
-  sheet.castShadow = true;
-  gate.add(beam, sheet);
+  const scan = new Mesh(new BoxGeometry(0.08, 0.07, 2.6), hot);
+  gate.add(beamTop, sheet, scan);
   scene.add(gate);
 
-  // A chest on its own islet, easy to walk past.
+  // A loot crate on its own pad, easy to walk past.
   const chest = new Group();
   const ct = tiles[CHEST_AT];
   const out = Math.atan2(ct.cz, ct.cx);
   chest.position.set(ct.cx + Math.cos(out) * 2.9, 0, ct.cz + Math.sin(out) * 2.9);
-  const islet = shadow(new Mesh(new CylinderGeometry(1.15, 1.25, 1.6, 9), [sideMat, topMat, sideMat]));
-  islet.position.y = -0.4;
-  const wood = lambert(COLORS.flag);
-  const box = shadow(new Mesh(new BoxGeometry(1.15, 0.6, 0.8), wood));
-  box.position.y = 0.7;
+  const islet = new Mesh(new CylinderGeometry(1.15, 1, 0.5, 8), [sideMat, lambert(COLORS.slab), sideMat]);
+  islet.position.y = 0.15;
+  const brim = new Mesh(new TorusGeometry(1.12, 0.035, 6, 8), neon(COLORS.gem, 1.5));
+  brim.rotation.set(Math.PI / 2, 0, Math.PI / 8);
+  brim.position.y = 0.41;
+  const gold = neon(COLORS.gem, 1.5);
+  const shell = lambert('#2a2266');
+  const box = new Mesh(new BoxGeometry(1.15, 0.6, 0.8), shell);
+  box.position.y = 0.72;
+  const boxEdges = edges(1.15, 0.6, 0.8, 0.045, gold);
+  boxEdges.position.y = 0.72;
   const lid = new Group();
-  const lidMesh = shadow(new Mesh(new CylinderGeometry(0.4, 0.4, 1.15, 12, 1, false, 0, Math.PI), wood));
-  lidMesh.rotation.set(0, 0, Math.PI / 2);
-  lidMesh.rotation.order = 'YXZ';
-  lidMesh.position.z = 0.4;
-  lid.add(lidMesh);
-  lid.position.set(0, 1, -0.4);
-  const band = shadow(new Mesh(new BoxGeometry(0.2, 0.3, 0.1), lambert(COLORS.gem)));
-  band.position.set(0, 0.92, 0.43);
-  const loot = [0, 1, 2].map(() => shadow(new Mesh(diamondGeometry(0.5), lambert(COLORS.gem))));
+  const lidMesh = new Mesh(new BoxGeometry(1.15, 0.26, 0.8), shell);
+  const lidEdges = edges(1.15, 0.26, 0.8, 0.045, gold);
+  lidMesh.position.set(0, 0.15, 0.4);
+  lidEdges.position.copy(lidMesh.position);
+  lid.add(lidMesh, lidEdges);
+  lid.position.set(0, 1.02, -0.4);
+  const spill = shaft(1.1, 0.42, 2.8, COLORS.gem, 0.9);
+  spill.position.y = 0.95;
+  const loot = [0, 1, 2].map(() => new Mesh(diamondGeometry(0.5), neon(COLORS.gem, 1.25)));
   loot.forEach(m => m.scale.setScalar(0.15));
-  chest.add(islet, box, lid, band, ...loot);
+  chest.add(islet, brim, box, boxEdges, lid, spill, ...loot);
   scene.add(chest);
 
-  // The diamond you follow.
-  const gem = shadow(new Mesh(diamondGeometry(0.9), new MeshLambertMaterial({ color: COLORS.gem, emissive: COLORS.gem, emissiveIntensity: 0.16 })));
-  gem.geometry.scale(1, 1, 1);
-  scene.add(gem);
-
-  // Clouds on the horizon, for the first screen.
-  const puff = new IcosahedronGeometry(1, 2);
-  const white = new MeshLambertMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.35 });
-  const clouds = [[-62, 15, -150, 1.2], [-16, 25, -190, 1], [40, 11, -170, 1.5], [88, 30, -210, 1.3], [-120, 34, -230, 1.6]].map(([x, y, z, s]) => {
-    const c = new Group();
-    [[0, 0, 5], [6, -0.8, 3.8], [-6, -1, 3.6], [11, -1.8, 2.2], [-10.5, -1.8, 2.1]].forEach(([a, b, r]) => {
-      const m = new Mesh(puff, white);
-      m.position.set(a, b, 0);
-      m.scale.set(r * 1.15, r * 0.8, r * 0.6);
-      c.add(m);
-    });
-    c.position.set(x, y, z);
-    c.scale.setScalar(s);
-    scene.add(c);
-    return c;
-  });
+  // The diamond you follow: a lit core, a ring around it, and its trail.
+  const gem = new Mesh(diamondGeometry(0.9), new MeshLambertMaterial({ color: COLORS.gem, emissive: COLORS.gem, emissiveIntensity: 0.95 }));
+  const halo = new Mesh(new TorusGeometry(3.4, 0.07, 6, 48), neon(COLORS.gem, 1.6));
+  gem.add(halo);
+  const lamp = new PointLight(COLORS.gem, 26, 11, 1.7);
+  const TRAIL = 16;
+  const trail = new InstancedMesh(new BoxGeometry(1, 1, 1), neon(COLORS.gem, 1.3), TRAIL);
+  trail.frustumCulled = false;
+  scene.add(gem, lamp, trail);
 
   const look = new Vector3();
   const player = new Vector3();
+  const spot = new Vector3();
   const final = new Vector3((DIAMOND.cx - 256) / UNIT, 0.55, (DIAMOND.cy - 256) / UNIT);
   const lastTile = tiles.length - 1;
+  const tone = { ahead: new Color(COLORS.violet), behind: new Color(COLORS.cyan), here: new Color(COLORS.gem), lit: new Color('#b9f6ff'), black: new Color('#000000') };
 
   /** Where the diamond stands at tile position s, hopping between tiles. */
   function playerAt(s, target) {
@@ -396,23 +579,30 @@ export function buildWorld() {
     );
   }
 
-  /** Pose everything for scroll position p. wide: room for a caption beside it. */
-  function update(p, time = 0, { aspect = 1.6, wide = true } = {}) {
+  /** Pose everything for scroll position p. wide: room for a caption beside it. speed: how fast you scroll. */
+  function update(p, time = 0, { aspect = 1.6, wide = true, speed = 0 } = {}) {
     const k = poseAt(p);
     const s = Math.min(k.s, lastTile);
+    const up = k.top;
 
-    ground.forEach(({ g, lid: cover }, i) => {
+    ground.forEach(({ g, lid: cover, top, edge }, i) => {
       const r = spring(clamp((s + k.lead - i) / 2.4 + 0.5));
-      g.position.y = mix(-2.6, tiles[i].y, r);
+      g.position.y = mix(-3.4, tiles[i].y, r);
       g.visible = r > 0.01;
-      const c = i > GATE_AT ? k.cover * clamp(i - (s + 0.8)) * (1 - k.top) : 0;
+      const c = i > GATE_AT ? k.cover * clamp(i - (s + 0.8)) * (1 - up) : 0;
       cover.visible = c > 0.01;
       cover.scale.setScalar(Math.max(0.001, c));
       cover.rotation.z = (1 - c) * 1.2;
+      // Reached tiles turn cyan; the one you stand on is yours. At the end
+      // the power runs down the whole path.
+      const been = ease(clamp(s + 0.9 - i));
+      const here = clamp(1 - Math.abs(s - i) * 1.6) * (1 - up);
+      const on = ease(clamp(up * 2.6 - 0.9 - (i / lastTile) * 0.7));
+      edge.color.copy(tone.ahead).lerp(tone.behind, Math.max(been, on)).lerp(tone.here, here).multiplyScalar(1 + been * 0.7);
+      top.emissive.copy(tone.black).lerp(tone.lit, on * 0.95);
     });
 
     playerAt(s, player);
-    const up = k.top;
     const sink = clamp(k.lead + 6) * (1 - k.hero);
     gem.position.copy(player);
     gem.position.y += 1.15 + Math.sin(time * 2.2) * 0.07;
@@ -421,12 +611,29 @@ export function buildWorld() {
     gem.rotation.set(-Math.PI / 2 * ease(up), (1 - up) * (time * 0.9 + s * 1.1), 0);
     gem.scale.setScalar(Math.max(0.001, mix(0.36, 1, ease(up)) * sink));
     gem.visible = sink > 0.01;
+    halo.rotation.set(1.2 + Math.sin(time * 0.7) * 0.3, time * 1.3, 0);
+    halo.scale.setScalar(Math.max(0.001, 1 - up));
+    lamp.position.copy(gem.position);
+    lamp.intensity = 26 * sink * (1 - up * 0.6);
+    for (let i = 0; i < TRAIL; i++) {
+      const q = s - (i + 1) * 0.17;
+      const size = q > 0 ? (1 - i / TRAIL) * 0.17 * sink * (1 - up) : 0;
+      playerAt(Math.max(0, q), spot);
+      dummy.position.set(spot.x + Math.sin(i * 2.4 + time) * 0.1, spot.y + 1.05, spot.z + Math.cos(i * 1.7 + time) * 0.1);
+      dummy.rotation.set(time + i, i, Math.PI / 4);
+      dummy.scale.setScalar(Math.max(0.0001, size));
+      dummy.updateMatrix();
+      trail.setMatrixAt(i, dummy.matrix);
+    }
+    trail.instanceMatrix.needsUpdate = true;
 
     books.forEach((m, i) => {
-      const t = spring(clamp(k.books * 1.5 - i * 0.22));
+      const t = ease(clamp(k.books * 1.7 - i * 0.3));
       m.position.copy(m.userData.home);
-      m.position.y = mix(-1.8, m.userData.home.y, t) + Math.sin(time * 1.4 + i) * 0.05;
-      m.rotation.set(-0.12, 0.42 - i * 0.34 + (1 - t) * 2, 0.04 * (i - 1));
+      m.position.y += Math.sin(time * 1.4 + i) * 0.06;
+      // They switch on like a screen: a line first, then the picture.
+      m.scale.set(clamp(t * 2.5), Math.max(0.02, clamp(t * 1.8 - 0.8)), 1);
+      m.rotation.set(-0.08, 0.42 - i * 0.34, 0);
       m.visible = t > 0.01;
     });
     flag.scale.set(1, Math.max(0.001, spring(k.flag)), 1);
@@ -434,17 +641,21 @@ export function buildWorld() {
     cloth.rotation.y = Math.sin(time * 2.6) * 0.16 - 0.5;
 
     const gr = spring(k.gate);
-    gate.position.y = mix(-4, gt.y, gr);
-    gate.visible = gr > 0.01;
+    gate.position.y = mix(-5, gt.y, gr);
+    gate.visible = gr > 0.01 && up < 0.98;
     const open = ease(k.lift);
-    sheet.scale.y = Math.max(0.03, 1 - open * 0.94);
-    sheet.position.y = 3.1 - 1.5 * sheet.scale.y;
+    sheet.scale.y = Math.max(0.03, 1 - open * 0.96);
+    sheet.position.y = 3.15 - 1.5 * sheet.scale.y;
+    scan.position.y = mix(0.2 + (Math.sin(time * 1.6) * 0.5 + 0.5) * 2.8, 3.15 - 3 * sheet.scale.y, open);
 
     const cr = spring(k.chest);
-    chest.position.y = mix(-3, 0.15, cr);
+    chest.position.y = mix(-3.4, 0.15, cr);
     chest.visible = cr > 0.01;
     chest.rotation.y = 0.5;
-    lid.rotation.x = -1.9 * ease(clamp(k.chest * 1.6 - 0.6));
+    const lidUp = ease(clamp(k.chest * 1.6 - 0.6));
+    lid.rotation.x = -1.9 * lidUp;
+    spill.visible = lidUp > 0.02;
+    spill.material.uniforms.uOn.value = 0.9 * lidUp;
     loot.forEach((m, i) => {
       const t = ease(clamp(k.chest * 2 - 1 - i * 0.1));
       m.position.set((i - 1) * 0.62 * t, 0.8 + t * (1.15 + (i === 1 ? 0.35 : 0)) + Math.sin(time * 2 + i) * 0.06, 0.1);
@@ -452,19 +663,27 @@ export function buildWorld() {
       m.visible = t > 0.02;
     });
 
-    spots.forEach(([x, z, w, ph], i) => {
-      dummy.position.set(x, 0.02, z);
-      dummy.rotation.set(-Math.PI / 2, 0, 0);
-      dummy.scale.set(Math.max(0.001, w * (0.65 + 0.35 * Math.sin(time * 0.8 + ph))), 1, 1);
-      dummy.updateMatrix();
-      waves.setMatrixAt(i, dummy.matrix);
-    });
-    waves.instanceMatrix.needsUpdate = true;
-    clouds.forEach((c, i) => { c.position.x += Math.sin(time * 0.05 + i) * 0.002; c.visible = k.hero > 0.02; });
+    for (const m of traffic) {
+      m.userData.cars.forEach((c, i) => {
+        const along = ((c.from + time * c.speed) % 120 - 60) * (c.back ? -1 : 1);
+        dummy.rotation.set(0, 0, 0);
+        dummy.position.set(c.turn ? along : c.line, 0.06, c.turn ? c.line : along);
+        const fade = clamp((60 - Math.abs(along)) / 12);
+        dummy.scale.set((c.turn ? c.long : 0.07) * fade + 0.0001, 0.05, (c.turn ? 0.07 : c.long) * fade + 0.0001);
+        dummy.updateMatrix();
+        m.setMatrixAt(i, dummy.matrix);
+      });
+      m.instanceMatrix.needsUpdate = true;
+    }
+    sign.visible = k.hero > 0.02;
+    inner.rotation.z = time * 0.12;
+    floorMat.uniforms.uTime.value = time;
+    floorMat.uniforms.uRing.value = clamp((p - 0.085) / 0.11);
+    floorMat.uniforms.uHere.value.copy(k.hero > 0.5 ? spot.set(0, 0, 400) : player);
 
-    // Camera: around the diamond while walking, level with the sea at first.
+    // Camera: around the diamond while walking, level with the grid at first.
     const tall = clamp((1.15 - aspect) / 0.6);
-    const fov = mix(34, 44, tall);
+    const fov = mix(34, 44, tall) + Math.abs(speed) * 2.5 * (1 - k.hero);
     const dist = Math.max(0.1, k.dist * (1 + tall * (up > 0.5 ? 0.62 : 0.22)));
     const az = (k.az * Math.PI) / 180;
     const el = (k.el * Math.PI) / 180;
@@ -487,15 +706,14 @@ export function buildWorld() {
     camera.aspect = aspect;
     camera.up.set(0, 1, 0);
     camera.lookAt(look);
+    camera.rotateZ(speed * 0.035 * (1 - k.hero) * (1 - up));
     // Leave room for the caption: beside the scene, or under it on a phone.
     const shift = 1 - k.hero;
     const vw = 1000 * aspect; // setViewOffset takes the aspect from its size
     if (wide) camera.setViewOffset(vw, 1000, -0.19 * vw * shift, -38 * up, vw, 1000);
     else camera.setViewOffset(vw, 1000, 0, 150 * shift, vw, 1000);
     camera.updateProjectionMatrix();
-
-    sun.target.position.set(mix(player.x, 0, up), 0, mix(player.z, 0, up));
-    sun.position.set(sun.target.position.x - 9, 20, sun.target.position.z + 8);
+    sky.position.copy(camera.position);
     return k;
   }
 
@@ -504,7 +722,6 @@ export function buildWorld() {
       o.geometry?.dispose?.();
       for (const m of [o.material].flat()) { m?.map?.dispose?.(); m?.dispose?.(); }
     });
-    sun.shadow.map?.dispose?.();
   }
 
   return { scene, camera, update, dispose, tiles, gem };

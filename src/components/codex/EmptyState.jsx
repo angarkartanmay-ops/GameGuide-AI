@@ -8,8 +8,8 @@ import { SAMPLE_QUESTIONS } from '../../site/sampleQuestions';
 import FollowUpChips from '../FollowUpChips';
 import Cartridge from '../Cartridge';
 
-// Plastic for the shelf, by place on it: the site's own colours.
-const PLASTIC = ['#ffc428', '#f2553d', '#6f8fe8', '#eef3ff', '#ffc428', '#6f8fe8'];
+// Seam lights for the shelf, by place on it: the site's own colours.
+const PLASTIC = ['#22e6ff', '#ff2f92', '#ffe81f', '#8f78ff', '#22e6ff', '#ff2f92'];
 
 /**
  * "What are you playing?" — the first screen of a conversation. The shelf is

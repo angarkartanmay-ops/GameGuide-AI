@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildWorld, buildTiles } from '../src/site/scene/world.js';
+import { buildGamepad, STOPS } from '../src/site/scene/gamepad.js';
 import { BEATS, BEAT_RANGES } from '../src/site/beats.js';
 import {
   HERO_GAMES, LIBRARY, SITE_BG, heroArt, coverArt, SHIELD_LINES, SHIELD_MILESTONES, isVisibleAt, visibleCount, HOW_DEMO,
@@ -42,6 +43,17 @@ function check(name, cond, extra = '') {
   }
   check('the camera and the diamond are somewhere real all the way down, on phone and desktop', finite);
   check('it can be taken down again', (() => { world.dispose(); return true; })());
+}
+// The controller in "Also in your bag": one stop per row, each lighting a part.
+{
+  const kit = readFileSync(join(ROOT, 'src', 'components', 'site', 'KitSection.jsx'), 'utf8').match(/const KIT = \[([^\]]+)\]/)[1].split(',');
+  check('the controller has a stop for every row of the list', STOPS.length === kit.length);
+  const pad = buildGamepad();
+  const loud = (i) => { pad.pose(i, 1, 0); let n = 0; pad.group.traverse((o) => { if (o.material?.type === 'MeshBasicMaterial') n = Math.max(n, ...o.material.color.toArray()); }); return n; };
+  check('every stop poses, apart and whole', STOPS.every((_, i) => { pad.pose(i, 0, 1); pad.pose(i + 0.5, 1, 1); return pad.group.children.every(g => Number.isFinite(g.position.z)); }));
+  check('the part being read about is the brightest', STOPS.every((st, i) => st.part === 'seam' || loud(i) > 1.5));
+  check('Stealth turns the lights down', loud(4) < 0.5);
+  pad.dispose();
 }
 check('a caption for every stretch of the level', BEATS.length === BEAT_RANGES.length);
 check('captions come in order and never overlap', BEAT_RANGES.every(([a, b], i) => a < b && a >= 0 && a < 1 && (i === 0 || a >= BEAT_RANGES[i - 1][1])), JSON.stringify(BEAT_RANGES));
@@ -181,7 +193,7 @@ check('each is a question without an em-dash', SAMPLE_QUESTIONS.every(q => q.end
   check('every font file the CSS names is shipped', files.every(f => readdirSync(join(ROOT, 'public', 'fonts')).includes(f)), files.join(', '));
   check('every face swaps (text shows before the file lands)', faces.every(f => /font-display:\s*swap/.test(f)));
   check('every face is woff2 and limits its characters', faces.every(f => /format\('woff2'\)/.test(f) && /unicode-range/.test(f)));
-  check('the four families the site uses are all declared', ['Archivo', 'Geist', 'Geist Mono', 'Fraunces'].every(n => css.includes(`font-family: '${n}'`)));
+  check('the four families the site uses are all declared', ['Tektur', 'Geist', 'Geist Mono', 'Fraunces'].every(n => css.includes(`font-family: '${n}'`)));
   check('index.html has no Google Fonts stylesheet or preconnect', !/fonts\.(googleapis|gstatic)\.com/.test(html));
   check('the main entry loads fonts.css', /styles\/fonts\.css/.test(read('src', 'main.jsx')));
   check('the fonts carry their licence', /SIL OPEN FONT LICENSE/i.test(read('public', 'fonts', 'LICENSE.txt')));

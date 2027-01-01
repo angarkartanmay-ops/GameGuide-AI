@@ -46,7 +46,7 @@ function readUpgradeHash() {
   return { token: rest, thanks: false };
 }
 
-// Set before the first paint, so a night reader never sees a flash of day.
+// Set before the first paint, so the glow never flashes up and down again.
 const firstTheme = readTheme();
 if (typeof document !== 'undefined') document.documentElement.setAttribute('data-theme', firstTheme);
 
@@ -77,12 +77,12 @@ function App() {
   // token refresh, or any other auth state change.
   const splashShownRef = useRef(false);
 
-  // Day or night, for the chat and shared answers. The landing and the text
-  // pages are always day; the browser's own bar follows whichever is showing.
+  // The glow setting is for the chat and shared answers. The landing and the
+  // text pages are always full neon; the browser's own bar follows what shows.
   const themed = view === 'chat' || view === 'share';
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', GROUND[themed ? theme : 'day']);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', GROUND[themed ? theme : 'neon']);
   }, [theme, themed]);
   const handleThemeChange = useCallback((next) => {
     saveTheme(next);

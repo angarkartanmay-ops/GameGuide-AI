@@ -7,8 +7,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#dde7f7",
-  "theme_color": "#dde7f7",
+  "background_color": "#08071a",
+  "theme_color": "#08071a",
   "categories": ["games", "entertainment", "utilities"],
   "icons": [
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
