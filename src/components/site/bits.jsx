@@ -1,43 +1,8 @@
 import React from 'react';
 
-/** The rotated-square mark used across GameGuide. */
+/** The diamond from the GameGuide mark, as a bullet. */
 export function Mark({ size = 'md' }) {
   return <span className={`s-mark s-mark--${size}`} aria-hidden="true" />;
-}
-
-/** Mark + mono label + hairline: the codex overline. */
-export function Overline({ children }) {
-  return (
-    <p className="s-overline">
-      <Mark size="sm" />
-      <span>{children}</span>
-      <span className="s-overline__rule" aria-hidden="true" />
-    </p>
-  );
-}
-
-/** HUD corner brackets around a frame. Pure decoration. */
-export function HudCorners() {
-  return (
-    <span className="s-hud" aria-hidden="true">
-      <i /><i /><i /><i />
-    </span>
-  );
-}
-
-/**
- * A chapter heading block: title, optional lead. The overline is optional and
- * rationed: only chapters named after a feature (Spoiler Shield, Watchtower)
- * carry one, so the page doesn't stamp a label over every heading.
- */
-export function ChapterHead({ label, title, lead, id }) {
-  return (
-    <header className="s-chapter__head" data-reveal>
-      {label && <Overline>{label}</Overline>}
-      <h2 className="s-h2" id={id}>{title}</h2>
-      {lead && <p className="s-lead">{lead}</p>}
-    </header>
-  );
 }
 
 // lucide doesn't ship brand glyphs; these two are simple outlines.

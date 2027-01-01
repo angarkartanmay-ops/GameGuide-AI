@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { parseStreamStage, latestGameFromMessages, normalizeGameKey, titleCase, looksLikeGameTitle } from '../utils/gameContext';
-import { resolveGameArt, firstLoadable, backdropCandidates, sampleAccent, rememberAccent } from '../utils/gameArt';
+import { resolveGameArt, firstLoadable, sampleAccent, rememberAccent } from '../utils/gameArt';
 import { rememberGame } from '../utils/recentGames';
 
-const EMPTY = { key: '', name: null, hero: null, cover: null, accent: null };
+const EMPTY = { key: '', name: null, cover: null, accent: null };
 
 /**
  * Which game the chat is about, and the art + accent that go with it.
  *
  * The game comes from the pipeline's stage detail ("searching:Elden Ring")
- * the moment research names it — so the backdrop changes while the answer is
+ * the moment research names it — so the cartridge changes while the answer is
  * still being researched — and otherwise from the newest answer's meta.game.
  * useChat clears the stage at the first streamed token, so the turn's game is
  * remembered until the request ends rather than read off the stage each time.
@@ -40,15 +40,15 @@ export default function useGameAmbience({ messages, streamStage, isLoading, stea
       const match = await resolveGameArt(rawName, { signal: ctrl.signal });
       if (cancelled) return;
       if (!match) {
-        setAmbience({ key, name: titleCase(rawName), hero: null, cover: null, accent: null });
+        setAmbience({ key, name: titleCase(rawName), cover: null, accent: null });
         return;
       }
-      const hero = await firstLoadable(backdropCandidates(match));
+      const cover = await firstLoadable(match.cover);
       const accent = match.accent || await sampleAccent([...(match.header || []), ...(match.cover || [])]);
       if (cancelled) return;
       if (accent && !match.accent) rememberAccent(rawName, accent);
       // The player's wording reads better than Steam's ("ELDEN RING").
-      setAmbience({ key, name: titleCase(rawName), hero, cover: match.cover?.[0] || null, accent });
+      setAmbience({ key, name: titleCase(rawName), cover, accent });
     }, 250);
     return () => { cancelled = true; clearTimeout(timer); ctrl.abort(); };
     // rawName only differs from key in casing; keying on it would refetch.
@@ -64,6 +64,6 @@ export default function useGameAmbience({ messages, streamStage, isLoading, stea
   }, [metaGame, stealthMode]);
 
   if (!key || stealthMode) return EMPTY;
-  // Until the lookup for this game lands, show its name over the theme ambience.
+  // Until the lookup for this game lands, show its name on a blank cartridge.
   return ambience.key === key ? ambience : { ...EMPTY, key, name: titleCase(rawName) };
 }

@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { LINKS, mailto } from '../../site/links';
 import InstallButton from '../InstallButton';
 import BrandMark from '../BrandMark';
 import NavLink from '../NavLink';
+import { motionForced, setMotionForced, useCalm } from '../../site/motion';
 
 function Ext({ href, children }) {
   return (
@@ -34,6 +35,15 @@ function Featured() {
   );
 }
 
+/** Shown only where motion is off (by the device or by this switch). */
+function MotionSwitch() {
+  const calm = useCalm();
+  const [forced, setForced] = useState(motionForced);
+  if (!calm && !forced) return null;
+  const toggle = () => { setMotionForced(!forced); setForced(!forced); };
+  return <button type="button" className="s-foot__link" onClick={toggle}>{forced ? 'Turn motion off' : 'Turn motion on'}</button>;
+}
+
 /** Shared footer for the landing and the info pages. */
 export default function SiteFooter({ onNavigate, onStart }) {
   // Real links to real pages (so they can be followed and opened in a new
@@ -45,12 +55,12 @@ export default function SiteFooter({ onNavigate, onStart }) {
     <footer className="s-foot">
       <div className="s-foot__inner">
         <div className="s-foot__brand">
-          <p className="s-foot__logo"><BrandMark size={26} /> GameGuide</p>
+          <p className="s-foot__logo"><BrandMark size={34} /> GameGuide</p>
           <p className="s-foot__tag">
             A game guide you can talk to. Live answers, set like a strategy guide, that stop where you are in the story.
           </p>
           {onStart && (
-            <button type="button" className="s-btn s-btn--primary s-btn--sm" onClick={onStart}>Press Start</button>
+            <button type="button" className="s-btn s-btn--primary s-btn--sm" onClick={onStart}>Open GameGuide</button>
           )}
           <Featured />
         </div>
@@ -66,6 +76,7 @@ export default function SiteFooter({ onNavigate, onStart }) {
             {page('delivery', 'Delivery')}
             {page('contacts', 'Contact')}
             <InstallButton className="s-foot__link" />
+            <MotionSwitch />
           </div>
           <div>
             <p className="s-foot__head">Connect</p>
@@ -84,7 +95,6 @@ export default function SiteFooter({ onNavigate, onStart }) {
       <div className="s-foot__base">
         <p>© 2026 Tanmay Angarkar. All rights reserved.</p>
         <p>Game art and names belong to their publishers, shown via Steam.</p>
-        <p className="s-foot__secret" aria-hidden="true">↑ ↑ ↓ ↓ ← → ← → B A</p>
       </div>
     </footer>
   );

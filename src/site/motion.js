@@ -1,27 +1,33 @@
-// Motion plumbing for the landing and info pages: GSAP with its scroll
-// plugins, Lenis smooth scrolling, and the one question every animation asks
-// first — is motion welcome here?
+// The one question every animation asks first: is motion welcome here? And
+// scrolling to a section. Scroll effects themselves are CSS scroll timelines
+// (site.css) and the landing's 3D layer (site/scene).
 //
-// "Calm" means the player asked for reduced motion OR usePerfMode found a
+// "Calm" means the visitor asked for reduced motion OR usePerfMode found a
 // slow device (it sets <html data-low-power> for either). Calm pages get
-// their final, fully readable state with no pins, scrubs or loops.
+// their final, fully readable state. Phones also report reduced motion while
+// saving battery, so the footer offers to switch motion on for this site.
 
-import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
-import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { SplitText } from 'gsap/SplitText';
-import { ScrambleTextPlugin } from 'gsap/ScrambleTextPlugin';
-
-gsap.registerPlugin(ScrollTrigger, SplitText, ScrambleTextPlugin);
-
-export { gsap, ScrollTrigger, SplitText };
-
-// ─── Calm ──────────────────────────────────────────────────────────────────
+import { useSyncExternalStore } from 'react';
 
 const REDUCE_MQ = '(prefers-reduced-motion: reduce)';
+const FORCE_KEY = 'gg.motion';
+const listeners = new Set();
+
+export function motionForced() {
+  try { return window.localStorage.getItem(FORCE_KEY) === '1'; } catch { return false; }
+}
+
+export function setMotionForced(on) {
+  try {
+    if (on) window.localStorage.setItem(FORCE_KEY, '1');
+    else window.localStorage.removeItem(FORCE_KEY);
+  } catch { /* storage blocked: nothing to remember */ }
+  listeners.forEach(fn => fn());
+}
 
 function readCalm() {
   if (typeof window === 'undefined') return true;
+  if (motionForced()) return false;
   return window.matchMedia(REDUCE_MQ).matches || document.documentElement.hasAttribute('data-low-power');
 }
 
@@ -30,106 +36,41 @@ function subscribeCalm(onChange) {
   mq.addEventListener('change', onChange);
   const mo = new MutationObserver(onChange);
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-low-power'] });
-  return () => { mq.removeEventListener('change', onChange); mo.disconnect(); };
+  listeners.add(onChange);
+  return () => { mq.removeEventListener('change', onChange); mo.disconnect(); listeners.delete(onChange); };
 }
 
 export function useCalm() {
   return useSyncExternalStore(subscribeCalm, readCalm, () => true);
 }
 
-const DESKTOP_MQ = '(min-width: 768px)';
-const PHONE_MQ = '(max-width: 767.98px)';
-function subscribeDesktop(onChange) {
-  const mq = window.matchMedia(DESKTOP_MQ);
-  mq.addEventListener('change', onChange);
-  return () => mq.removeEventListener('change', onChange);
-}
-export function useDesktop() {
-  return useSyncExternalStore(subscribeDesktop, () => window.matchMedia(DESKTOP_MQ).matches, () => true);
-}
-
-// ─── Lenis ─────────────────────────────────────────────────────────────────
-
-let lenis = null;
-
-/**
- * Smooth wheel scrolling, driven by GSAP's ticker so ScrollTrigger and Lenis
- * agree on every frame. Lazy-loaded: calm pages never download it.
- */
-export function useLenis(enabled) {
-  useEffect(() => {
-    if (!enabled) return undefined;
-    let tick = null;
-    let alive = true;
-    (async () => {
-      const [{ default: Lenis }] = await Promise.all([import('lenis'), import('lenis/dist/lenis.css')]);
-      if (!alive) return;
-      lenis = new Lenis({ duration: 1.05, smoothWheel: true });
-      lenis.on('scroll', ScrollTrigger.update);
-      tick = (time) => lenis?.raf(time * 1000);
-      gsap.ticker.add(tick);
-      gsap.ticker.lagSmoothing(0);
-    })();
-    return () => {
-      alive = false;
-      if (tick) gsap.ticker.remove(tick);
-      gsap.ticker.lagSmoothing(500, 33);
-      try { lenis?.destroy(); } catch { /* already torn down */ }
-      lenis = null;
-    };
-  }, [enabled]);
+/** Can this device draw the 3D layer without it costing the page? */
+export function canDraw3d() {
+  if (typeof document === 'undefined') return false;
+  const forced = motionForced();
+  if (!forced && window.matchMedia(REDUCE_MQ).matches) return false;
+  if (!forced && (navigator.connection?.saveData || (navigator.deviceMemory || 8) < 3)) return false;
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return false;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '').toLowerCase();
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return forced || !/swiftshader|llvmpipe|software|basic render/.test(name);
+  } catch {
+    return false;
+  }
 }
 
 /**
- * Scroll to a section without touching the URL: the app's hash router reads
- * any "#x" as a page, so in-page anchors would strand a reload.
+ * Scroll to a section without touching the URL: the app's router reads any
+ * "#x" as a page, so in-page anchors would strand a reload.
  */
-export function scrollToId(id, { instant = false } = {}) {
+export function scrollToId(id) {
   const el = typeof document !== 'undefined' ? document.getElementById(id) : null;
   if (!el) return;
-  // Both paths honour html's scroll-padding-top, which clears the fixed nav.
-  if (lenis) {
-    lenis.scrollTo(el, instant ? { immediate: true } : { duration: 1.3 });
-  } else {
-    el.scrollIntoView({ behavior: instant || readCalm() ? 'auto' : 'smooth', block: 'start' });
-  }
+  el.scrollIntoView({ behavior: readCalm() ? 'auto' : 'smooth', block: 'start' });
   // Move focus for keyboard and screen-reader users without a second jump.
   if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
   el.focus({ preventScroll: true });
-}
-
-// ─── Scenes ────────────────────────────────────────────────────────────────
-
-let refreshTimer = null;
-/** Many scenes mount at once; re-measure once, after all of them. */
-export function scheduleRefresh(delay = 120) {
-  clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => {
-    ScrollTrigger.sort();
-    ScrollTrigger.refresh();
-  }, delay);
-}
-
-/**
- * Build a chapter's animations inside a gsap.matchMedia scoped to `ref`, so
- * resizing across the desktop breakpoint rebuilds them and unmounting reverts
- * every tween, trigger and pin. `build({ desktop, calm }, root)` may return a
- * cleanup function for anything GSAP doesn't own (listeners, tickers).
- */
-export function useScene(ref, build, deps) {
-  useLayoutEffect(() => {
-    const root = ref.current;
-    if (!root) return undefined;
-    const mm = gsap.matchMedia(root);
-    // matchMedia only runs the builder while at least one condition matches,
-    // so desktop and phone are both listed: one of them always does.
-    mm.add({ desktop: DESKTOP_MQ, phone: PHONE_MQ, reduce: REDUCE_MQ }, (ctx) => {
-      const calm = ctx.conditions.reduce || document.documentElement.hasAttribute('data-low-power');
-      return build({ desktop: ctx.conditions.desktop, calm }, root);
-    });
-    scheduleRefresh();
-    return () => mm.revert();
-    // The caller owns the dependency list.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
 }

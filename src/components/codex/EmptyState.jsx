@@ -6,11 +6,16 @@ import { loadSpoilerPrefs } from '../../utils/spoilerPrefs';
 import { resolveGameArt } from '../../utils/gameArt';
 import { SAMPLE_QUESTIONS } from '../../site/sampleQuestions';
 import FollowUpChips from '../FollowUpChips';
+import Cartridge from '../Cartridge';
+
+// Plastic for the shelf, by place on it: the site's own colours.
+const PLASTIC = ['#ffc428', '#f2553d', '#6f8fe8', '#eef3ff', '#ffc428', '#6f8fe8'];
 
 /**
  * "What are you playing?" — the first screen of a conversation. The shelf is
  * the player's recent games (with where they are, from Spoiler Shield), then
- * curated picks, so a new player still sees real games to start from. Under
+ * curated picks, so a new player still sees real games to start from: a row of
+ * cartridges that stand up as they scroll in. Under
  * the lede, the same three sample questions the landing's hero offers; one
  * tap types it into the bar (never sends it), exactly as on the landing.
  */
@@ -60,19 +65,10 @@ export default function EmptyState({ onAsk, onDraft, onAttach, stealthMode }) {
 
       <h3 className="cx-sub">{shelf.some((g) => g.progress) ? 'Pick up where you left off' : 'Start with a game'}</h3>
       <ul className="cx-shelf">
-        {shelf.map((g) => (
+        {shelf.map((g, i) => (
           <li key={g.key}>
             <button type="button" className="cx-cover" onClick={() => ask(g)}>
-              <span className="cx-cover__art">
-                {covers[g.key]
-                  ? <img src={covers[g.key]} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-                  : null}
-                {/* Under the art, and all there is when a game has none. */}
-                <span className="cx-cover__fallback" aria-hidden="true">
-                  <span className="cx-mark" />
-                  <span className="cx-cover__fallback-name">{g.name}</span>
-                </span>
-              </span>
+              <Cartridge tall art={covers[g.key]} accent={PLASTIC[i % PLASTIC.length]} line={covers[g.key] ? null : g.name} />
               <span className="cx-cover__name">{g.name}</span>
               {g.progress && <span className="cx-cover__meta">{g.progress}</span>}
             </button>
@@ -86,12 +82,12 @@ export default function EmptyState({ onAsk, onDraft, onAttach, stealthMode }) {
             waits for the player to name one. */}
         <li>
           <button type="button" className="cx-cmd" onClick={() => (lastProgress ? onAsk(`/missables ${lastProgress.name}`) : onDraft('/missables '))}>
-            <Compass size={16} aria-hidden="true" />{lastProgress ? `What can I still miss in ${lastProgress.name}?` : 'Check missables'}
+            <Compass size={18} aria-hidden="true" />{lastProgress ? `What can I still miss in ${lastProgress.name}?` : 'Check missables'}
           </button>
         </li>
-        <li><button type="button" className="cx-cmd" onClick={() => onDraft('/price ')}><Tag size={16} aria-hidden="true" />Find the best price</button></li>
-        <li><button type="button" className="cx-cmd" onClick={() => onDraft('/progress ')}><MapPin size={16} aria-hidden="true" />Set where I am</button></li>
-        <li><button type="button" className="cx-cmd" onClick={onAttach}><Paperclip size={16} aria-hidden="true" />Read a screenshot</button></li>
+        <li><button type="button" className="cx-cmd" onClick={() => onDraft('/price ')}><Tag size={18} aria-hidden="true" />Find the best price</button></li>
+        <li><button type="button" className="cx-cmd" onClick={() => onDraft('/progress ')}><MapPin size={18} aria-hidden="true" />Set where I am</button></li>
+        <li><button type="button" className="cx-cmd" onClick={onAttach}><Paperclip size={18} aria-hidden="true" />Read a screenshot</button></li>
       </ul>
     </section>
   );

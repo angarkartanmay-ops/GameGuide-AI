@@ -19,7 +19,7 @@ export default function FeedbackButton({ sessionId, inline = false }) {
         className={inline ? 'cx-foot__feedback' : 'fb-trigger-btn'}
         onClick={() => setOpen(true)}
         aria-label="Send feedback"
-        title="Send Feedback"
+        title="Send feedback"
       >
         <MessageSquarePlus size={18} />
         <span className="fb-trigger-label">Feedback</span>

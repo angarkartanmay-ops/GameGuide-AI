@@ -10,7 +10,6 @@ import {
 } from '../src/utils/gameContext.js';
 import { pickAccent, ensureContrast, contrastRatio, rgbToHsl, toHex } from '../src/utils/accent.js';
 import { addRecent, buildShelf, CURATED, loadRecentGames } from '../src/utils/recentGames.js';
-import { backdropCandidates } from '../src/utils/gameArt.js';
 
 let passed = 0;
 let failed = 0;
@@ -133,16 +132,6 @@ check('contrast of white on black is 21', Math.round(contrastRatio({ r: 255, g: 
   } finally {
     if (prevWindow === undefined) delete globalThis.window; else globalThis.window = prevWindow;
   }
-}
-
-// ── backdrop art ───────────────────────────────────────────────────────────
-// The hero is the wide atmospheric art; header.jpg is the store capsule, and
-// using it as the masthead shows the game's logo twice. Hero always leads.
-{
-  const match = { hero: ['H1', 'H2'], header: ['E1'], cover: ['C1'] };
-  check('hero leads, header is the fallback', backdropCandidates(match).join() === 'H1,H2,E1');
-  check('the cover is never a backdrop', !backdropCandidates(match).includes('C1'));
-  check('no art is not a crash', backdropCandidates(null).length === 0 && backdropCandidates({}).length === 0);
 }
 
 // ── The "/" shortcut ───────────────────────────────────────────────────────

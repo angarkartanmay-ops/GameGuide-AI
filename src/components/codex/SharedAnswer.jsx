@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import BrandMark from '../BrandMark';
-import { ArrowRight, Shield } from 'lucide-react';
+import { Shield } from 'lucide-react';
+import Cartridge from '../Cartridge';
 import MessageBubble from '../MessageBubble';
-import CodexBackdrop from './CodexBackdrop';
 import { decodeShare } from '../../utils/share';
-import { resolveGameArt, firstLoadable, backdropCandidates, sampleAccent } from '../../utils/gameArt';
+import { resolveGameArt, firstLoadable, sampleAccent } from '../../utils/gameArt';
 import { track } from '../../utils/analytics';
 import usePageMeta from '../../site/usePageMeta';
 import '../../styles/codex.css';
@@ -21,7 +21,7 @@ import '../../styles/codex.css';
  */
 export default function SharedAnswer({ encoded, onAsk, onHome }) {
   const [state, setState] = useState({ status: 'loading', share: null });
-  const [art, setArt] = useState({ hero: null, accent: null });
+  const [art, setArt] = useState({ cover: null, accent: null });
 
   useEffect(() => {
     let cancelled = false;
@@ -45,9 +45,9 @@ export default function SharedAnswer({ encoded, onAsk, onHome }) {
     (async () => {
       const match = await resolveGameArt(game);
       if (!match || cancelled) return;
-      const hero = await firstLoadable(backdropCandidates(match));
+      const cover = await firstLoadable(match.cover);
       const accent = match.accent || await sampleAccent([...(match.header || []), ...(match.cover || [])]);
-      if (!cancelled) setArt({ hero, accent });
+      if (!cancelled) setArt({ cover, accent });
     })();
     return () => { cancelled = true; };
   }, [game]);
@@ -65,18 +65,16 @@ export default function SharedAnswer({ encoded, onAsk, onHome }) {
   };
 
   return (
-    <div className={`codex cx-shared${art.hero ? ' has-art' : ''}`} style={style}>
-      <CodexBackdrop src={art.hero} />
-
+    <div className={`codex cx-shared`} style={style}>
       <header className="cx-top">
         <button type="button" className="cx-brand" onClick={onHome} aria-label="GameGuide — home">
-          <BrandMark size={22} />
+          <BrandMark size={30} />
           <span className="cx-brand__name">GameGuide</span>
         </button>
-        <span className="cx-shared__tag">Shared answer{game ? ` · ${game}` : ''}</span>
+        <span className="cx-shared__tag">Shared answer</span>
         <div className="cx-top__end">
           <button type="button" className="cx-shared__btn is-primary" onClick={() => onAsk()}>
-            Ask your own <ArrowRight size={15} aria-hidden="true" />
+            Ask your own
           </button>
         </div>
       </header>
@@ -95,10 +93,10 @@ export default function SharedAnswer({ encoded, onAsk, onHome }) {
             {state.status === 'bad' && (
               <section className="cx-shared__end" aria-labelledby="cx-shared-bad">
                 <h1 id="cx-shared-bad" className="cx-shared__title">This link is incomplete.</h1>
-                <p>Part of it was probably cut off when it was copied. Ask whoever sent it to share it again — or ask GameGuide yourself.</p>
+                <p>Part of it was probably cut off when it was copied. Ask whoever sent it to share it again, or ask GameGuide yourself.</p>
                 <div className="cx-shared__actions">
                   <button type="button" className="cx-shared__btn is-primary" onClick={() => onAsk()}>
-                    Open GameGuide <ArrowRight size={15} aria-hidden="true" />
+                    Open GameGuide
                   </button>
                 </div>
               </section>
@@ -106,20 +104,17 @@ export default function SharedAnswer({ encoded, onAsk, onHome }) {
 
             {state.status === 'ok' && (
               <>
+                <header className="cx-shared__head">
+                  {game && <span className="cx-shared__cart"><Cartridge tall art={art.cover} accent={art.accent} line={art.cover ? null : String(game).slice(0, 60)} /></span>}
+                  <h1 className="cx-shared__title">{share.q || (game ? `An answer about ${game}` : 'A shared answer')}</h1>
+                </header>
                 <p className="cx-shared__note">
                   <Shield size={15} aria-hidden="true" />
                   <span>
                     Someone shared this with you. <strong>Spoilers stay hidden until you tap them.</strong>{' '}
-                    It&apos;s a copy of their answer — GameGuide doesn&apos;t store shared links, so it can&apos;t vouch for what&apos;s in one.
+                    It&apos;s a copy of their answer. GameGuide doesn&apos;t store shared links, so it can&apos;t vouch for what&apos;s in one.
                   </span>
                 </p>
-
-                {share.q && (
-                  <div className="cx-entry cx-entry--user">
-                    <span className="cx-label">They asked</span>
-                    <div className="cx-query"><p>{share.q}</p></div>
-                  </div>
-                )}
 
                 <MessageBubble
                   message={{ id: 'shared', sender: 'ai', text: share.a, images: [], meta: { sources: share.s, game } }}
@@ -130,12 +125,12 @@ export default function SharedAnswer({ encoded, onAsk, onHome }) {
                 <section className="cx-shared__end" aria-labelledby="cx-shared-end">
                   <h2 id="cx-shared-end" className="cx-shared__title">Your turn.</h2>
                   <p>
-                    Ask about any game — bosses, builds, what&apos;s missable, whether it&apos;s on sale. GameGuide
+                    Ask about any game: bosses, builds, what&apos;s missable, whether it&apos;s on sale. GameGuide
                     researches it live and keeps the parts you haven&apos;t reached hidden.
                   </p>
                   <div className="cx-shared__actions">
                     <button type="button" className="cx-shared__btn is-primary" onClick={() => onAsk()}>
-                      Ask GameGuide <ArrowRight size={15} aria-hidden="true" />
+                      Ask GameGuide
                     </button>
                     <button type="button" className="cx-shared__btn" onClick={onHome}>What is GameGuide?</button>
                   </div>

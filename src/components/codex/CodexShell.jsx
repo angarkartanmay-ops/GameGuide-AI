@@ -9,7 +9,6 @@ import LoadingScreen from '../LoadingScreen';
 import FeedbackButton from '../FeedbackButton';
 import InstallButton from '../InstallButton';
 import NavLink from '../NavLink';
-import CodexBackdrop from './CodexBackdrop';
 import ContextPill from './ContextPill';
 import GamePanel from './GamePanel';
 import StealthSweep from './StealthSweep';
@@ -19,9 +18,10 @@ import { latestSpoilerMeta } from '../../utils/gameContext';
 import '../../styles/codex.css';
 
 /**
- * The chat screen — "Living Codex". When a game is in context the whole
- * screen takes on its key art and an accent sampled from it; answers are set
- * like a guide page. Owns layout only: conversation state lives in useChat
+ * The chat screen: the same world as the landing. Answers are guide pages
+ * against the sky, the question box floats on the sea, and the game being
+ * talked about is the cartridge in the slot, its colour carried through the
+ * screen. Owns layout only: conversation state lives in useChat
  * (App), game art in useGameAmbience.
  */
 export default function CodexShell({
@@ -47,8 +47,8 @@ export default function CodexShell({
   const draft = useCallback((t) => inputRef.current?.setDraft(t), []);
   const attach = useCallback(() => inputRef.current?.openFilePicker(), []);
 
-  // A cover picked on the landing arrives as a one-shot draft: typed into the
-  // bar for the player to edit or send, never sent on their behalf.
+  // A command picked on the landing arrives as a one-shot draft: typed into the
+  // bar for the player to finish, never sent on their behalf.
   useEffect(() => {
     let text = null;
     try {
@@ -57,6 +57,18 @@ export default function CodexShell({
     } catch { /* storage blocked: nothing was stashed either */ }
     if (text && text.length <= 200) inputRef.current?.setDraft(text);
   }, []);
+
+  // A question asked on the landing is asked here, once the chat can take it:
+  // the splash is gone and any saved conversation has loaded.
+  useEffect(() => {
+    if (showLoader || isLoading) return;
+    let text = null;
+    try {
+      text = sessionStorage.getItem('gg.startAsk');
+      sessionStorage.removeItem('gg.startAsk');
+    } catch { /* storage blocked: nothing was stashed either */ }
+    if (text && text.trim() && text.length <= 200) ask(text.trim());
+  }, [showLoader, isLoading, ask]);
 
   // Someone who opens the chat on a laptop is there to type: once the splash
   // is gone, the cursor is already in the bar. Touch screens are left alone;
@@ -73,14 +85,13 @@ export default function CodexShell({
   const style = ambience.accent ? { '--codex-accent': ambience.accent } : undefined;
 
   return (
-    <div className={`codex${stealthMode ? ' is-stealth' : ''}${ambience.hero ? ' has-art' : ''}${panel ? ' has-panel' : ''}`} style={style}>
+    <div className={`codex${stealthMode ? ' is-stealth' : ''}${panel ? ' has-panel' : ''}`} style={style}>
       {showLoader && <LoadingScreen isExiting={exitingLoader} />}
-      <CodexBackdrop src={stealthMode ? null : ambience.hero} />
       {stealthFx && <StealthSweep key={stealthFx.id} dir={stealthFx.dir} />}
 
       <header className="cx-top">
         <button type="button" className="cx-brand" onClick={onHome} aria-label="GameGuide — return to home">
-          <BrandMark size={22} />
+          <BrandMark size={30} />
           <span className="cx-brand__name">GameGuide</span>
         </button>
         <ContextPill
@@ -109,7 +120,6 @@ export default function CodexShell({
       )}
 
       <div className="cx-body">
-      <div className="cx-center">
       <main className="cx-main">
         <ChatContainer
           messages={messages}
@@ -125,8 +135,13 @@ export default function CodexShell({
           stealthMode={stealthMode}
         />
       </main>
+      {panel && (
+        <GamePanel game={ambience.name} cover={ambience.cover} accent={ambience.accent} spoiler={spoiler} onAsk={ask} onDraft={draft} disabled={isLoading} />
+      )}
+      </div>
 
       <div className="cx-dock">
+      <div className="cx-dock__in">
         {/* Keyed by the game, so a new lookup opens collapsed. */}
         {priceActive && (
           <PriceBadge key={priceData[0]?.title || 'price'} priceData={priceData} onDismiss={dismissPrice} />
@@ -151,10 +166,6 @@ export default function CodexShell({
           <span>© 2026 GameGuide-AI</span>
         </nav>
       </div>
-      </div>
-      {panel && (
-        <GamePanel game={ambience.name} cover={ambience.cover} spoiler={spoiler} onAsk={ask} onDraft={draft} disabled={isLoading} />
-      )}
       </div>
     </div>
   );

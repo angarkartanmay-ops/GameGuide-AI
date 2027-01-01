@@ -1,0 +1,32 @@
+/* A game cartridge in CSS. --cart is the plastic (the game's accent). The body
+   is clipped to the mark's 45° corner, so its thickness is drawn by a second
+   clipped copy behind it rather than a box-shadow. */
+.cart {
+  --cart: #ffc428;
+  --cut: 12%;
+  position: relative; display: block; width: 100%; aspect-ratio: 1 / 1.2;
+  filter: drop-shadow(0 14px 14px rgb(13 26 63 / 0.28));
+  container-type: inline-size;
+}
+.cart--tall { aspect-ratio: 1 / 1.36; }
+.cart::before, .cart__body {
+  position: absolute; inset: 0;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% 90%, 91% 90%, 91% 100%, 9% 100%, 9% 90%, 0 90%, 0 calc(var(--cut) * 0.83));
+}
+.cart::before { content: ''; background: color-mix(in oklab, var(--cart) 62%, #0d1a3f); translate: -3.2cqi 2.4cqi; }
+.cart__body { display: flex; flex-direction: column; background: var(--cart); padding: 5% 9% 14%; }
+.cart__grip {
+  flex: none; height: 9cqi; margin: 0 8% 4cqi 14%;
+  background: repeating-linear-gradient(color-mix(in oklab, var(--cart) 64%, #0d1a3f) 0 1.2cqi, transparent 1.2cqi 2.7cqi);
+}
+.cart__label {
+  position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+  background: #fbfcff; border-radius: 1.6cqi;
+}
+.cart__label img { display: block; width: 100%; flex: 1 1 60%; min-height: 0; object-fit: cover; object-position: 50% 25%; }
+.cart__line {
+  flex: 0 1 auto; display: flex; align-items: center; min-height: 38%; padding: 4cqi 5cqi;
+  border-top: 1.2cqi solid #0d1a3f; color: #0d1a3f;
+  font: 800 10.5cqi/1.02 'Archivo', system-ui, sans-serif; letter-spacing: -0.03em; text-wrap: balance;
+}
+.cart__label:not(:has(img)) .cart__line { min-height: 100%; border-top: 0; }

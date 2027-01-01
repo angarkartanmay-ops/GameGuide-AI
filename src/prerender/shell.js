@@ -90,9 +90,9 @@ export function applyHead(template, page) {
  */
 export const PRERENDER_STYLE = '#root>[data-prerender]{display:none}';
 const NOSCRIPT_STYLE = [
-  '#root>[data-prerender]{display:block;max-width:44rem;margin:0 auto;padding:2rem 1.25rem 4rem;color:#ece6da;font:16px/1.65 system-ui,sans-serif}',
-  'body{margin:0;background:#07090d}',
-  '#root>[data-prerender] a{color:#ece6da}',
+  '#root>[data-prerender]{display:block;max-width:44rem;margin:0 auto;padding:2rem 1.25rem 4rem;color:#0d1a3f;font:16px/1.65 system-ui,sans-serif}',
+  'body{margin:0;background:#dde7f7}',
+  '#root>[data-prerender] a{color:#1c3fa8}',
   '#root>[data-prerender] h1{font-size:2rem;line-height:1.2;font-weight:600}',
   '#root>[data-prerender] h2{font-size:1.25rem;margin-top:2rem}',
   '#root>[data-prerender] nav ul{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;padding:0;list-style:none}',

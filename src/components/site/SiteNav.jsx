@@ -1,7 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
-import { ScrollTrigger } from '../../site/motion';
-import { Mark } from './bits';
 import BrandMark from '../BrandMark';
 
 const modified = (e) => e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
@@ -37,29 +35,22 @@ function NavItem({ link, className, onActivate }) {
 }
 
 /**
- * The site's top bar: brand, section or page links, a call to action and —
- * on the landing — the achievement counter. Transparent over the hero, glass
- * once you scroll; a hairline along its bottom edge tracks reading progress.
- * Below 900px the links move into a full-screen sheet.
+ * The site's top bar: brand, links and a call to action. It sits on the page
+ * at first and becomes a floating paper strip once you scroll. Below 900px
+ * the links move into a full-screen sheet.
  */
-export default function SiteNav({ links, onBrand, cta, counter }) {
+export default function SiteNav({ links, onBrand, cta }) {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
-  const barRef = useRef(null);
   const menuBtnRef = useRef(null);
   const sheetRef = useRef(null);
   const sheetId = useId();
 
-  // ScrollTrigger already measures the page on refresh and batches its reads
-  // with everything else; reading scrollHeight on every scroll frame here
-  // forced a full layout each time.
   useEffect(() => {
-    const apply = (self) => {
-      setScrolled(self.scroll() > 24);
-      barRef.current?.style.setProperty('--s-progress', self.progress.toFixed(4));
-    };
-    const st = ScrollTrigger.create({ start: 0, end: 'max', onUpdate: apply, onRefresh: apply });
-    return () => st.kill();
+    const apply = () => setScrolled(window.scrollY > 24);
+    apply();
+    window.addEventListener('scroll', apply, { passive: true });
+    return () => window.removeEventListener('scroll', apply);
   }, []);
 
   // Sheet: Esc closes, focus moves in on open and back to the button on close.
@@ -90,7 +81,7 @@ export default function SiteNav({ links, onBrand, cta, counter }) {
   const run = (fn) => () => { setOpen(false); fn?.(); };
 
   return (
-    <header ref={barRef} className={`s-nav${scrolled ? ' is-scrolled' : ''}${open ? ' is-open' : ''}`}>
+    <header className={`s-nav${scrolled ? ' is-scrolled' : ''}${open ? ' is-open' : ''}`}>
       <div className="s-nav__inner">
         <button type="button" className="s-brand" onClick={onBrand} aria-label="GameGuide home">
           <BrandMark size={24} />
@@ -104,13 +95,6 @@ export default function SiteNav({ links, onBrand, cta, counter }) {
         </nav>
 
         <div className="s-nav__end">
-          {counter && (
-            <span className="s-nav__counter" title="Achievements unlocked on this page">
-              <Mark size="sm" />
-              <span className="sr-only">Achievements: </span>
-              {counter.count}/{counter.total}
-            </span>
-          )}
           {cta && (
             <button type="button" className="s-btn s-btn--sm s-btn--primary s-nav__cta" onClick={cta.onClick}>
               {cta.label}
@@ -129,7 +113,6 @@ export default function SiteNav({ links, onBrand, cta, counter }) {
           </button>
         </div>
       </div>
-      <span className="s-nav__progress" aria-hidden="true" />
 
       {open && (
         <div ref={sheetRef} id={sheetId} className="s-sheet" role="dialog" aria-modal="true" aria-label="Menu">

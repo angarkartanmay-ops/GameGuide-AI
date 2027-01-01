@@ -20,13 +20,12 @@ export default function LiveCount() {
 
   return (
     <p className="s-livecount is-ready" title="Players who have had an answer, on the web and in Discord">
-      <span className="s-livecount__dot" aria-hidden="true" />
       <span className="sr-only">{statSentence(parts)} so far.</span>
       <span aria-hidden="true" className="s-livecount__line">
         {parts.map((p, i) => (
           <span key={p.label} className="s-livecount__part">
             <b>{p.value}</b> {p.label}
-            {i < parts.length - 1 && <span className="s-livecount__sep" />}
+            {i < parts.length - 1 && ', '}
           </span>
         ))}
       </span>

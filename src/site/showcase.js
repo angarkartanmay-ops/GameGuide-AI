@@ -87,26 +87,3 @@ export const HOW_DEMO = {
     SHIELD_LINES[3],
   ],
 };
-
-// ─── Anatomy of an answer ──────────────────────────────────────────────────
-
-export const ANATOMY = {
-  question: 'How do I beat Margit?',
-  game: HERO_GAMES[0],
-  progress: 'Stormveil',
-  title: 'Beating Margit, the Fell Omen',
-  points: [
-    ['Bring help.', 'The Spirit Jellyfish ashes, from Roderika at Stormhill Shack, pull his attention and stack poison.'],
-    ["Use Margit's Shackle.", 'Patches sells it in Murkwater Cave. It pins him to the ground for a few free hits.'],
-    ['Wait out the delays.', 'His cane strings are timed to catch early rolls. Dodge late, hit once, back off.'],
-    ['Arrive ready.', 'Around level 25-30 with a +3 weapon makes the fight far more forgiving.'],
-  ],
-  spoiler: 'Margit is Morgott in disguise, and you will face him again in Leyndell.',
-  steps: [
-    { title: 'Ask', text: 'Type the way you would ask a friend. Screenshots work too.' },
-    { title: 'Research', text: 'It reads wikis, official patch notes and the web while you wait, and shows you where it is.' },
-    { title: 'Recognise', text: 'It works out which game you mean, and the page takes on that game’s art and colour.' },
-    { title: 'Answer', text: 'The answer is set like a strategy-guide page, with the sources it used.' },
-    { title: 'Shield', text: 'Anything past where you are in the story waits under a bar until you choose to look.' },
-  ],
-};

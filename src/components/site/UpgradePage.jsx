@@ -1,14 +1,15 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Check, Lock, ShieldCheck } from 'lucide-react';
 import { LINKS, mailto } from '../../site/links';
 import { lastSiteGame } from '../../site/daily';
 import {
   PLANS, money, yearlySaving, readUpgradeToken, billingOpen, fetchPlans, startCheckout, signIn, CHECKOUT_ERRORS,
 } from '../../site/pricing';
-import { gsap, useCalm, useScene } from '../../site/motion';
+import { useCalm } from '../../site/motion';
 import usePageMeta from '../../site/usePageMeta';
 import { track } from '../../utils/analytics';
 import { pathForView } from '../../site/route';
+import Cartridge from '../Cartridge';
 import SiteNav from './SiteNav';
 import SiteFooter from './SiteFooter';
 import '../../styles/site.css';
@@ -69,7 +70,6 @@ function Features({ items }) {
  */
 export default function UpgradePage({ token: linkToken, thanks, onBack, onLogo, onNavigate }) {
   const calm = useCalm();
-  const rootRef = useRef(null);
   const [game] = useState(() => {
     try { return lastSiteGame(sessionStorage); } catch { return lastSiteGame(null); }
   });
@@ -130,11 +130,6 @@ export default function UpgradePage({ token: linkToken, thanks, onBack, onLogo, 
   const openRails = RAIL_ORDER.filter(k => rails[k]);
   // If the preferred way to pay is not open, use one that is.
   const railKey = live && !rails[rail] ? (openRails[0] || rail) : rail;
-
-  useScene(rootRef, ({ calm: still }, root) => {
-    if (still) return;
-    gsap.from(root.querySelectorAll('[data-intro]'), { y: 20, opacity: 0, duration: 0.8, stagger: 0.07, ease: 'power3.out' });
-  }, [calm]);
 
   const currency = railKey === 'upi' ? 'inr' : 'usd';
   const railNow = rails[railKey];
@@ -209,14 +204,12 @@ export default function UpgradePage({ token: linkToken, thanks, onBack, onLogo, 
   ];
 
   return (
-    <div ref={rootRef} className={`site s-info s-upgrade${calm ? ' is-calm' : ''}`} style={{ '--s-game-accent': game.accent }}>
+    <div className={`site s-info s-upgrade${calm ? ' is-calm' : ''}`}>
       <a className="s-skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
       <SiteNav links={links} onBrand={onLogo} cta={{ label: 'Open GameGuide', onClick: () => onNavigate?.('chat') }} />
 
       <div className="s-page-head">
-        <div className="s-page-head__art" aria-hidden="true">
-          <img src={game.hero} alt="" decoding="async" />
-        </div>
+        <div className="s-page-head__cart" aria-hidden="true"><Cartridge art={game.hero} accent={game.accent} line={thanks ? 'Thank you' : 'Plans'} /></div>
         <div className="s-wrap s-page-head__inner">
           <button type="button" className="s-back" onClick={onBack} data-intro>
             <ArrowLeft size={15} aria-hidden="true" /> Back

@@ -37,7 +37,7 @@ export default function UserProfile() {
     return (
       <div className="sign-in-wrap">
         {/* Named on the button itself: phones hide the label and show just the icon. */}
-        <button type="button" className="glass-panel sign-in-btn" onClick={signInWithGoogle} aria-label="Sign in with Google">
+        <button type="button" className="sign-in-btn" onClick={signInWithGoogle} aria-label="Sign in with Google">
           <LogIn size={16} aria-hidden="true" />
           <span>Sign in</span>
         </button>
@@ -54,7 +54,7 @@ export default function UserProfile() {
       <button
         ref={avatarRef}
         type="button"
-        className="avatar-btn glass-panel"
+        className="avatar-btn"
         onClick={() => setDropdownOpen(!dropdownOpen)}
         title={fullName}
         aria-haspopup="menu"
@@ -69,7 +69,7 @@ export default function UserProfile() {
       </button>
 
       {dropdownOpen && (
-        <div className="user-dropdown glass-panel animate-fade-in" role="menu" aria-label="Account">
+        <div className="user-dropdown" role="menu" aria-label="Account">
           <div className="dropdown-header">
             <strong>{fullName}</strong>
             <span className="user-email">{user.email}</span>
@@ -84,7 +84,7 @@ export default function UserProfile() {
             }}
           >
             <LogOut size={16} aria-hidden="true" />
-            <span>Sign Out</span>
+            <span>Sign out</span>
           </button>
         </div>
       )}

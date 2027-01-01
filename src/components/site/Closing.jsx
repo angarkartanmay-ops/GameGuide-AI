@@ -1,55 +1,20 @@
-import React, { useRef } from 'react';
-import { CornerDownLeft } from 'lucide-react';
-import { LINKS } from '../../site/links';
-import { gsap, SplitText, useScene } from '../../site/motion';
+import React from 'react';
+import AskForm from './AskForm';
+import Hang from './Hang';
+import LiveCount from './LiveCount';
 
-/**
- * The last screen: a title-card "PRESS START" whose letters fly in from
- * scattered positions as you scroll, then the two ways in.
- */
-export default function Closing({ calm, onStart, arcade }) {
-  const rootRef = useRef(null);
-
-  useScene(rootRef, ({ calm: still }, root) => {
-    if (still) return undefined;
-    const title = root.querySelector('.s-closing__title');
-    const split = SplitText.create(title, { type: 'words,chars', aria: 'none' });
-    const rand = gsap.utils.random;
-    gsap.from(split.chars, {
-      x: () => rand(-240, 240),
-      y: () => rand(-160, 160),
-      rotate: () => rand(-50, 50),
-      opacity: 0,
-      ease: 'power2.out',
-      stagger: { each: 0.02, from: 'random' },
-      scrollTrigger: { trigger: root, start: 'top 85%', end: 'center 60%', scrub: 0.8 },
-    });
-    gsap.from(root.querySelectorAll('[data-reveal-late]'), {
-      opacity: 0, y: 18, duration: 0.8, stagger: 0.1, ease: 'power3.out',
-      scrollTrigger: { trigger: root, start: 'center 70%', once: true },
-    });
-    return () => split.revert();
-  }, [calm]);
-
+/** The last screen: the same sea, the same cartridge, one more chance to ask. */
+export default function Closing({ game, line, sceneRef, onNext, onAsk, onType }) {
   return (
-    <section ref={rootRef} id="start" className="s-chapter s-closing" aria-labelledby="start-title">
-      <div className="s-wrap s-closing__inner">
-        <h2 id="start-title" className="s-closing__title" aria-label="Press Start">Press <em>Start</em></h2>
-        <p className="s-closing__sub" data-reveal-late>
-          Free on the web. No account needed to ask. Sign in only if you want your history kept.
-        </p>
-        <div className="s-closing__actions" data-reveal-late>
-          <button type="button" className="s-btn s-btn--primary s-btn--lg" onClick={onStart}>
-            {arcade ? 'Insert coin' : 'Press Start'}
-            <kbd className="s-kbd" aria-hidden="true"><CornerDownLeft size={13} /></kbd>
-          </button>
-          <a className="s-btn s-btn--ghost s-btn--lg" href={LINKS.discordInvite} target="_blank" rel="noopener noreferrer">
-            Add to Discord
-          </a>
+    <section id="start" className="s-last" aria-labelledby="start-title">
+      <div className="s-hero">
+        <div className="s-say">
+          <h2 id="start-title">What are you stuck on?</h2>
+          <p className="s-say__sub">Free on the web. Sign in only if you want your history kept.</p>
+          <AskForm placeholder="The boss, the build, the door that won’t open" onAsk={onAsk} onType={onType} />
+          <LiveCount />
         </div>
-        <p className="s-closing__hint" data-reveal-late aria-hidden="true">
-          <span className="s-blink">▮</span> or just press Enter
-        </p>
+        <Hang game={game} line={line} sceneRef={sceneRef} onNext={onNext} />
       </div>
     </section>
   );

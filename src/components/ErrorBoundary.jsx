@@ -42,7 +42,7 @@ export default class ErrorBoundary extends Component {
         role="alert"
         style={{
           minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: '0 20px',
-          background: '#07090d', color: '#ece6da', font: '16px/1.6 system-ui, sans-serif',
+          background: '#dde7f7', color: '#0d1a3f', font: '16px/1.6 system-ui, sans-serif',
         }}
       >
         <div style={{ maxWidth: 520 }}>
@@ -54,7 +54,7 @@ export default class ErrorBoundary extends Component {
             type="button"
             onClick={() => window.location.reload()}
             style={{
-              font: 'inherit', color: '#07090d', background: '#ece6da', border: 0,
+              font: 'inherit', color: '#0d1a3f', background: '#ffc428', border: 0,
               borderRadius: 8, padding: '10px 18px', cursor: 'pointer',
             }}
           >

@@ -32,7 +32,7 @@ const COMMANDS = [
 ];
 
 const PRINCIPLES = [
-  ['No art beats wrong art.', 'If it isn’t sure which game you mean, the page keeps your theme rather than dressing up as the wrong one.'],
+  ['No art beats wrong art.', 'If it isn’t sure which game you mean, it shows no art rather than the wrong cartridge.'],
   ['Your story, your pace.', 'Spoiler Shield is on from the start. Nothing past where you are shows unless you click it.'],
   ['Stealth means stealth.', 'A Stealth conversation is never saved or remembered, and no game art is fetched for it.'],
   ['Guidance, not authority.', 'Answers cite their sources. When it matters, like a purchase or a choice you can’t undo, check them.'],

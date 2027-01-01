@@ -1,12 +1,11 @@
-// "Press Start" landing and info pages — the pure logic and data behind them:
-// the Konami matcher, achievements, the showcase games and their accents,
-// the spoiler demo, and a guard against claims the product can't back up.
+// The landing and info pages: the pure logic and data behind them. The 3D
+// level, the showcase games and their accents, the spoiler demo, and a guard against claims the product can't back up.
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { KONAMI, advance, isTypingTarget } from '../src/site/konami.js';
-import { ACHIEVEMENTS, createAchievements } from '../src/site/achievements.js';
+import { buildWorld, buildTiles } from '../src/site/scene/world.js';
+import { BEATS, BEAT_RANGES } from '../src/site/beats.js';
 import {
   HERO_GAMES, LIBRARY, SITE_BG, heroArt, coverArt, SHIELD_LINES, SHIELD_MILESTONES, isVisibleAt, visibleCount, HOW_DEMO,
 } from '../src/site/showcase.js';
@@ -26,57 +25,27 @@ function check(name, cond, extra = '') {
   console.error(`  FAIL: ${name}${extra ? ' :: ' + extra : ''}`);
 }
 
-// ── Konami ─────────────────────────────────────────────────────────────────
-function feed(keys) {
-  let pos = 0;
-  let done = 0;
-  for (const k of keys) {
-    const r = advance(pos, k);
-    pos = r.pos;
-    if (r.done) done++;
+// ── The level ──────────────────────────────────────────────────────────────
+// The landing scrolls through a 3D level that turns out to be the logo. It is
+// built without a DOM, so the walk can be taken here, a step at a time.
+{
+  const tiles = buildTiles();
+  check('the level has a tile for every step, none twice', tiles.length > 20 && new Set(tiles.map(t => `${t.cx.toFixed(2)},${t.cz.toFixed(2)}`)).size === tiles.length, tiles.length);
+  const world = buildWorld();
+  let finite = true;
+  for (const aspect of [0.46, 1, 1.78]) {
+    for (let p = 0; p <= 1.0001; p += 0.01) {
+      world.update(Math.min(1, p), p * 20, { aspect, wide: aspect > 1 });
+      const nums = [...world.camera.position, ...world.gem.position, ...world.camera.projectionMatrix.elements];
+      if (!nums.every(Number.isFinite)) finite = false;
+    }
   }
-  return { pos, done };
+  check('the camera and the diamond are somewhere real all the way down, on phone and desktop', finite);
+  check('it can be taken down again', (() => { world.dispose(); return true; })());
 }
-check('the full code completes once', feed(KONAMI).done === 1);
-check('upper-case B A counts', feed([...KONAMI.slice(0, 8), 'B', 'A']).done === 1);
-check('a wrong key resets', feed([...KONAMI.slice(0, 5), 'x', ...KONAMI.slice(5)]).done === 0);
-check('an extra ↑ at the start still completes', feed(['ArrowUp', ...KONAMI]).done === 1);
-check('↑ ↑ ↑ keeps two ↑ of progress', feed(['ArrowUp', 'ArrowUp', 'ArrowUp']).pos === 2);
-check('completing resets the position', feed(KONAMI).pos === 0);
-check('twice in a row completes twice', feed([...KONAMI, ...KONAMI]).done === 2);
-check('fields are typing targets', isTypingTarget({ tagName: 'INPUT' }) && isTypingTarget({ tagName: 'textarea' }) && isTypingTarget({ tagName: 'DIV', isContentEditable: true }));
-check('buttons and the page are not', !isTypingTarget({ tagName: 'BUTTON' }) && !isTypingTarget(null));
-
-// ── Achievements ───────────────────────────────────────────────────────────
-function memoryStorage(initial = {}) {
-  const data = { ...initial };
-  return { getItem: k => (k in data ? data[k] : null), setItem: (k, v) => { data[k] = String(v); }, data };
-}
-{
-  const mem = memoryStorage();
-  const store = createAchievements(mem);
-  const heard = [];
-  store.subscribe(a => heard.push(a.id));
-  check('first unlock returns the achievement', store.unlock('tutorial')?.id === 'tutorial');
-  check('second unlock returns null', store.unlock('tutorial') === null);
-  check('unknown ids are ignored', store.unlock('nope') === null && store.count() === 1);
-  check('listeners hear each unlock once', heard.join() === 'tutorial');
-  check('saved to storage', JSON.parse(mem.data['gg.site.achievements.v1']).includes('tutorial'));
-  const again = createAchievements(mem);
-  check('restored from storage', again.has('tutorial') && again.count() === 1);
-  check('total matches the list', store.total === ACHIEVEMENTS.length);
-}
-{
-  const throwing = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
-  const store = createAchievements(throwing);
-  check('blocked storage still unlocks in memory', store.unlock('old-school')?.id === 'old-school' && store.count() === 1);
-  check('no storage at all works too', createAchievements(null).unlock('watchman')?.id === 'watchman');
-  const junk = createAchievements(memoryStorage({ 'gg.site.achievements.v1': '{not json' }));
-  check('corrupt storage starts empty', junk.count() === 0);
-  const foreign = createAchievements(memoryStorage({ 'gg.site.achievements.v1': '["tutorial","hacked"]' }));
-  check('unknown stored ids are dropped', foreign.count() === 1);
-}
-check('achievement ids are unique', new Set(ACHIEVEMENTS.map(a => a.id)).size === ACHIEVEMENTS.length);
+check('a caption for every stretch of the level', BEATS.length === BEAT_RANGES.length);
+check('captions come in order and never overlap', BEAT_RANGES.every(([a, b], i) => a < b && a >= 0 && a < 1 && (i === 0 || a >= BEAT_RANGES[i - 1][1])), JSON.stringify(BEAT_RANGES));
+check('no caption carries an em-dash', BEATS.every(b => !/[—–]/.test(b.title + b.text)));
 
 // ── Showcase data ──────────────────────────────────────────────────────────
 const hexRgb = (h) => ({ r: parseInt(h.slice(1, 3), 16), g: parseInt(h.slice(3, 5), 16), b: parseInt(h.slice(5, 7), 16) });
@@ -220,13 +189,15 @@ check('each is a question without an em-dash', SAMPLE_QUESTIONS.every(q => q.end
 
 // ── The first game's art is asked for before the bundle runs ───────────────
 // The inline script in index.html adds the preload; it must stay on Steam's
-// two art hosts and mirror the files Hero.jsx picks (1x capsule on phones).
+// two art hosts and ask for the file useStage.js puts on the cartridge, the
+// same way (a preload without crossorigin would be fetched and thrown away).
 {
   const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
-  const hero = readFileSync(join(ROOT, 'src', 'components', 'site', 'Hero.jsx'), 'utf8');
-  check('the preload covers the phone cover and the wide hero', /\(max-width: 767px\)/.test(html) && /\(min-width: 768px\)/.test(html) && /rel = 'preload'/.test(html));
+  const stage = readFileSync(join(ROOT, 'src', 'components', 'site', 'useStage.js'), 'utf8');
+  const hang = readFileSync(join(ROOT, 'src', 'components', 'site', 'Hang.jsx'), 'utf8');
+  check('the page and the preload pick the same art', /g\.header \|\| g\.cover/.test(html) && /game\.header \|\| game\.cover/.test(stage) && /game\.header \|\| game\.cover/.test(hang));
+  check('...and ask for it the same way', /rel = 'preload'/.test(html) && /crossOrigin = 'anonymous'/.test(html) && /crossOrigin = 'anonymous'/.test(stage) && /\bcors\b/.test(hang));
   check('the preload only trusts the two Steam art hosts', html.includes(String.raw`(shared|cdn)\.akamai\.steamstatic\.com`));
-  check('the preload and the hero agree on the phone breakpoint', /MOBILE_MQ = '\(max-width: 767px\)'/.test(hero));
 }
 
 // ── Keyboard focus is always visible on controls ───────────────────────────

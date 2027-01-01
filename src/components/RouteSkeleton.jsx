@@ -6,9 +6,9 @@ import React from 'react';
  * the swap to the real view doesn't jump. Shapes only: nothing here can be
  * mistaken for content, and screen readers just hear "Loading".
  */
-export default function RouteSkeleton() {
+export default function RouteSkeleton({ themed = false }) {
   return (
-    <div className="route-skeleton" role="status" aria-live="polite">
+    <div className={`route-skeleton${themed ? ' is-themed' : ''}`} role="status" aria-live="polite">
       <span className="sr-only">Loading</span>
       <div className="route-skeleton__bar" aria-hidden="true"><i style={{ width: 132 }} /><i style={{ width: 88 }} /></div>
       <div className="route-skeleton__body" aria-hidden="true">

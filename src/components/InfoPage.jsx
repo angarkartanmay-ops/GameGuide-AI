@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { pathForView } from '../site/route';
 import { lastSiteGame } from '../site/daily';
-import { gsap, useCalm, useScene } from '../site/motion';
+import { useCalm } from '../site/motion';
 import usePageMeta from '../site/usePageMeta';
+import Cartridge from './Cartridge';
 import SiteNav from './site/SiteNav';
 import SiteFooter from './site/SiteFooter';
 import { PAGES } from './infoPages';
@@ -19,7 +20,6 @@ function lastGame() {
 export default function InfoPage({ kind, onBack, onLogo, onNavigate }) {
   const page = PAGES[kind] || PAGES.about;
   const calm = useCalm();
-  const rootRef = useRef(null);
   const [game] = useState(lastGame);
   const { Body } = page;
 
@@ -46,12 +46,6 @@ export default function InfoPage({ kind, onBack, onLogo, onNavigate }) {
     return () => window.removeEventListener('gg:navigate', handler);
   }, [onNavigate]);
 
-  useScene(rootRef, ({ calm: still }, root) => {
-    if (still) return;
-    gsap.from(root.querySelectorAll('[data-intro]'), { y: 20, opacity: 0, duration: 0.8, stagger: 0.07, ease: 'power3.out' });
-    gsap.fromTo(root.querySelector('.s-page-head__art'), { scale: 1.08, opacity: 0 }, { scale: 1, opacity: 1, duration: 1.6, ease: 'power2.out' });
-  }, [calm, kind]);
-
   const links = [
     { label: 'About', href: pathForView('about'), onClick: () => onNavigate?.('about'), current: kind === 'about' },
     { label: 'Terms', href: pathForView('terms'), onClick: () => onNavigate?.('terms'), current: kind === 'terms' || kind === 'privacy' },
@@ -59,14 +53,12 @@ export default function InfoPage({ kind, onBack, onLogo, onNavigate }) {
   ];
 
   return (
-    <div ref={rootRef} className={`site s-info s-info--${kind}${calm ? ' is-calm' : ''}`} style={{ '--s-game-accent': game.accent }}>
+    <div className={`site s-info s-info--${kind}${calm ? ' is-calm' : ''}`}>
       <a className="s-skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
       <SiteNav links={links} onBrand={onLogo} cta={{ label: 'Open GameGuide', onClick: () => onNavigate?.('chat') }} />
 
       <div className="s-page-head">
-        <div className="s-page-head__art" aria-hidden="true">
-          <img src={game.hero} alt="" decoding="async" />
-        </div>
+        <div className="s-page-head__cart" aria-hidden="true"><Cartridge art={game.hero} accent={game.accent} line={page.label} /></div>
         <div className="s-wrap s-page-head__inner">
           <button type="button" className="s-back" onClick={onBack} data-intro>
             <ArrowLeft size={15} aria-hidden="true" /> Back

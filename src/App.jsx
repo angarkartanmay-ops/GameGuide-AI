@@ -1,26 +1,20 @@
 import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import './styles/chrome.css';
-import { THEME_IDS, themes as THEME_LIST } from './theme/palettes';
+import { readTheme, saveTheme, GROUND } from './theme/palettes';
+import { withViewTransition } from './utils/viewTransition';
 import useChat from './hooks/useChat';
 import useAuth from './hooks/useAuth';
-import ThemeTransition from './components/ThemeTransition';
-import { THEME_TRANSITION_DURATION, VARIANTS as FX_VARIANTS } from './theme/transition';
 import usePerfMode from './hooks/usePerfMode';
 import ErrorBoundary from './components/ErrorBoundary';
 import RouteSkeleton from './components/RouteSkeleton';
 import RouteError from './components/RouteError';
 import { ALL_VIEWS, INFO_VIEWS, pathForView, readShare, readViewFromLocation } from './site/route';
 
-// Each view is its own chunk: the landing no longer ships the chat's markdown
-// and streaming code, and the chat no longer ships GSAP.
+// Each view is its own chunk: the landing doesn't ship the chat's markdown
+// and streaming code, and the chat doesn't ship the landing's 3D scene.
 const LandingPage = lazy(() => import('./components/LandingPage'));
 const InfoPage = lazy(() => import('./components/InfoPage'));
 const CodexShell = lazy(() => import('./components/codex/CodexShell'));
-// The reticle (and framer-motion with it) only ever shows on the landing,
-// and only for a mouse — touch devices never download it.
-const Crosshair = lazy(() => import('./components/Crosshair'));
-const FINE_POINTER = typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches;
-
 const SharedAnswer = lazy(() => import('./components/codex/SharedAnswer'));
 const UpgradePage = lazy(() => import('./components/site/UpgradePage'));
 
@@ -52,24 +46,13 @@ function readUpgradeHash() {
   return { token: rest, thanks: false };
 }
 
-// All selectable themes are dark. Any stored value outside this set (e.g.
-// from a prior theme list) is migrated to the new default.
-const DEFAULT_THEME = 'blackice';
-function readStoredTheme() {
-  const stored = localStorage.getItem('theme');
-  if (stored && THEME_IDS.includes(stored)) return stored;
-  return DEFAULT_THEME;
-}
-// Tracks whether the user has *explicitly* picked a theme (vs the implicit
-// default applied on first load). Static pages (Info / About / Terms /
-// Contacts) read this to decide whether to mirror the active theme or
-// remain on the canonical neon-blue landing palette. Persists across
-// reloads — once the user picks, all info pages follow forever.
-const THEME_CHOSEN_KEY = 'gg_theme_chosen';
-function readThemeChosen() {
-  try { return localStorage.getItem(THEME_CHOSEN_KEY) === '1'; }
-  catch { return false; }
-}
+// Set before the first paint, so a night reader never sees a flash of day.
+const firstTheme = readTheme();
+if (typeof document !== 'undefined') document.documentElement.setAttribute('data-theme', firstTheme);
+
+// The splash: long enough to register, short enough not to be waited for.
+const SPLASH_MS = 450;
+const SPLASH_EXIT_MS = 380;
 
 function App() {
   // Initial view: the address wins, else fall back to whether the user has
@@ -81,16 +64,7 @@ function App() {
   });
   const [share, setShare] = useState(readSharePayload);
   const [upgrade, setUpgrade] = useState(readUpgradeHash);
-  const [theme, setTheme] = useState(readStoredTheme);
-  const [themeChosen, setThemeChosen] = useState(readThemeChosen);
-  // Active theme-swap effect. `null` while idle. The `key` (timestamp) forces
-  // React to fully remount the overlay on each successive swap so staggered
-  // animation delays don't carry over from the previous run.
-  const [themeFx, setThemeFx] = useState(null);
-  // Round-robin cursor across the 4 transition variants. A ref (not state)
-  // because we only need it to mutate between renders, never to drive a
-  // re-render itself.
-  const variantCursor = useRef(0);
+  const [theme, setTheme] = useState(firstTheme);
   // Global perf-mode probe. Sets <html data-low-power> when the device
   // can't keep 48fps so every page can strip heavy effects via CSS.
   usePerfMode();
@@ -103,64 +77,20 @@ function App() {
   // token refresh, or any other auth state change.
   const splashShownRef = useRef(false);
 
-  // First-render guard so the morph class doesn't engage on initial mount —
-  // we only want the smooth interpolation when the user actively swaps.
-  const themeFirstRunRef = useRef(true);
+  // Day or night, for the chat and shared answers. The landing and the text
+  // pages are always day; the browser's own bar follows whichever is showing.
+  const themed = view === 'chat' || view === 'share';
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    // Mirror the "explicitly chosen" flag onto <html> as a separate
-    // attribute so CSS (InfoPage etc.) can branch on it without React.
-    document.documentElement.toggleAttribute('data-theme-chosen', themeChosen);
-    localStorage.setItem('theme', theme);
-    if (themeFirstRunRef.current) {
-      themeFirstRunRef.current = false;
-      return undefined;
-    }
-    // Apply the morph class for ~520ms so every themed element interpolates
-    // colors smoothly while the new palette comes in. Slightly longer than
-    // the 480ms transition in index.css so the class never falls off
-    // mid-animation. (Shortened from the original 750ms — the trimmed
-    // transition list lets us finish faster without losing the cross-fade.)
-    document.body.classList.add('is-theme-morphing');
-    const t = setTimeout(() => document.body.classList.remove('is-theme-morphing'), 520);
-    return () => clearTimeout(t);
-  }, [theme, themeChosen]);
-
-  // Theme-swap handler. Cycles round-robin through the 4 transition variants
-  // so consecutive selections never play the same animation twice. The click
-  // event is forwarded so origin-aware variants (hex, lance, pulse) radiate
-  // from the actual click point; keyboard / programmatic selection falls
-  // back to viewport center.
-  const handleThemeChange = useCallback((nextId, event) => {
-    if (nextId === theme) return;
-    const meta = THEME_LIST.find((t) => t.id === nextId);
-    if (!meta) return;
-    const origin = event && typeof event.clientX === 'number'
-      ? { x: event.clientX, y: event.clientY }
-      : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-    const variant = FX_VARIANTS[variantCursor.current % FX_VARIANTS.length];
-    variantCursor.current = (variantCursor.current + 1) % FX_VARIANTS.length;
-    setTheme(nextId);
-    if (!themeChosen) {
-      setThemeChosen(true);
-      try { localStorage.setItem(THEME_CHOSEN_KEY, '1'); } catch { /* storage quota / private mode — non-fatal */ }
-    }
-    setThemeFx({
-      variant,
-      accent: meta.accent,
-      accent2: meta.accent2,
-      origin,
-      key: Date.now(),
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', GROUND[themed ? theme : 'day']);
+  }, [theme, themed]);
+  const handleThemeChange = useCallback((next) => {
+    saveTheme(next);
+    withViewTransition(next, () => {
+      document.documentElement.setAttribute('data-theme', next);
+      setTheme(next);
     });
-  }, [theme, themeChosen]);
-
-  // Auto-unmount the overlay after the cascade finishes so it never sticks
-  // around eating compositor cycles.
-  useEffect(() => {
-    if (!themeFx) return undefined;
-    const t = setTimeout(() => setThemeFx(null), THEME_TRANSITION_DURATION);
-    return () => clearTimeout(t);
-  }, [themeFx]);
+  }, []);
 
   // ── Address <-> view sync ──────────────────────────────────
   // Keep the address aligned with the view: the canonical path for a page
@@ -242,28 +172,13 @@ function App() {
     splashShownRef.current = true;
     const exitTimer = setTimeout(() => {
       setExitingLoader(true);
-      const unmountTimer = setTimeout(() => setShowLoader(false), 500);
+      const unmountTimer = setTimeout(() => setShowLoader(false), SPLASH_EXIT_MS);
       return () => clearTimeout(unmountTimer);
-    }, 1500);
+    }, SPLASH_MS);
 
     return () => clearTimeout(exitTimer);
   }, [authLoading]);
 
-  // Overlay is fixed-position + pointer-events:none, so it can coexist with
-  // any view underneath. Mount once at the top of whichever branch renders.
-  const fxOverlay = themeFx && (
-    <ThemeTransition
-      key={themeFx.key}
-      variant={themeFx.variant}
-      accent={themeFx.accent}
-      accent2={themeFx.accent2}
-      origin={themeFx.origin}
-    />
-  );
-
-  // View body is computed first, then wrapped with the long-lived Crosshair
-  // + fxOverlay siblings — so view transitions (landing → chat → info) don't
-  // remount the reticle and lose its spring/position state.
   let viewBody;
   if (view === 'share') {
     viewBody = (
@@ -329,9 +244,6 @@ function App() {
 
   return (
     <>
-      {/* The reticle suits the landing; the chat and the info pages are for
-          reading and selecting text, so they keep the normal cursor. */}
-      {view === 'landing' && FINE_POINTER && <Suspense fallback={null}><Crosshair /></Suspense>}
       {/* A view that throws (or whose chunk fails to load) must not take the
           whole app down: this shows a small way out, and clears itself when
           the view changes. The root boundary in main.jsx is the last resort. */}
@@ -340,11 +252,10 @@ function App() {
         resetKeys={[view]}
         fallback={({ reset }) => <RouteError onHome={() => { reset(); goLanding(); }} />}
       >
-        <Suspense fallback={<RouteSkeleton />}>
+        <Suspense fallback={<RouteSkeleton themed={themed} />}>
           {viewBody}
         </Suspense>
       </ErrorBoundary>
-      {fxOverlay}
     </>
   );
 }
