@@ -214,7 +214,7 @@ html:has(.site) ::-webkit-scrollbar-thumb { background: #352d84; }
 .is-flat .s-beats p { max-width: 34em; }
 
 /* ── Games: signs along a street ──────────────────────────────────────── */
-.s-games { display: grid; align-content: center; min-height: 100svh; padding-block: var(--gap); background: linear-gradient(var(--void), var(--deep)); overflow-x: clip; }
+.s-games { display: grid; align-content: center; min-height: 100svh; padding-block: var(--gap); background: linear-gradient(var(--void), var(--deep), var(--void)); overflow-x: clip; }
 .s-games h2 { max-width: 11em; padding-inline: var(--pad); }
 .s-words { display: grid; gap: 10px; margin: 44px 0 46px; }
 .s-run { display: flex; gap: 0.42em; width: max-content; padding-inline: var(--pad); font-size: clamp(2.7rem, 7.6vw, 7.2rem); }
@@ -240,7 +240,8 @@ html:has(.site) ::-webkit-scrollbar-thumb { background: #352d84; }
 .s-kit > h2 { max-width: 9em; }
 .s-kit__pad { display: none; }
 .s-kit__list { list-style: none; margin: 48px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(32px, 6vw, 96px); }
-.s-kit__list li { display: grid; align-content: start; justify-items: start; gap: 12px; padding: 28px 0 32px; border-top: 2px solid var(--line); }
+.s-kit__list li { display: grid; align-content: start; padding: 28px 0 32px; border-top: 2px solid var(--line); }
+.s-kit__list li > div { display: grid; justify-items: start; gap: 12px; }
 .s-kit__list h3 { font-size: clamp(1.6rem, 2.6vw, 2.5rem); font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; }
 .s-kit__list p { max-width: 34em; font-size: 1.12rem; color: var(--soft); }
 .s-kit__list .s-kit__try { color: var(--text); font-weight: 550; }
@@ -361,13 +362,13 @@ html:has(.site) ::-webkit-scrollbar-thumb { background: #352d84; }
   .s-peek ul { grid-column: 1 / -1; }
   .s-shield, .s-discord, .s-foot__inner { grid-template-columns: minmax(0, 1fr); }
   .s-kit__list { grid-template-columns: minmax(0, 1fr); }
-  /* The controller holds the top of the screen; the words pass under it. */
+  /* The controller holds the top of the screen; the words wait under it, one at a time. */
   .is-gl .s-kit { grid-template-columns: minmax(0, 1fr); }
   .is-gl .s-kit > h2 { min-height: 0; padding-top: 96px; }
   .is-gl .s-kit__pad { grid-area: 2 / 1; top: 76px; height: 40svh; margin-right: 0; }
-  .is-gl .s-kit__list { grid-area: 2 / 1; padding: 44svh 0 10svh; }
-  .is-gl .s-kit__list li { align-content: start; min-height: 62svh; padding-top: 8svh; opacity: 0; transform: translateY(20px); }
-  .is-gl .s-kit__list .is-on { transform: none; }
+  .is-gl .s-kit__list { grid-area: 2 / 1; padding: 48svh 0 6svh; }
+  .is-gl .s-kit__list li { display: block; min-height: 80svh; opacity: 0; transform: none; }
+  .is-gl .s-kit__list li > div { position: sticky; top: calc(40svh + 104px); }
   .s-path label { font-size: 0.86rem; }
   .s-path i { width: 40px; }
   .s-discord__cta .s-btn { flex: 1 1 100%; }
