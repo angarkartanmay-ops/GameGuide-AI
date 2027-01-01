@@ -17,11 +17,13 @@ export default function KitSection({ onAsk }) {
       <ol className="s-kit__list">
         {KIT.map((c) => (
           <li key={c.id}>
-            <h3>{c.label}</h3>
-            <p>{c.body}</p>
-            {c.tries[0].startsWith('/')
-              ? <button type="button" className="s-try" onClick={() => onAsk(c.tries[0], { draft: true })}>Try <code>{c.tries[0]}</code></button>
-              : <p className="s-kit__try">{c.tries[0]}</p>}
+            <div>
+              <h3>{c.label}</h3>
+              <p>{c.body}</p>
+              {c.tries[0].startsWith('/')
+                ? <button type="button" className="s-try" onClick={() => onAsk(c.tries[0], { draft: true })}>Try <code>{c.tries[0]}</code></button>
+                : <p className="s-kit__try">{c.tries[0]}</p>}
+            </div>
           </li>
         ))}
       </ol>
