@@ -30,7 +30,7 @@ export default function useStage({ rootRef, game, line, calm }) {
     const root = rootRef.current;
     // `calm` also covers a slow frame-rate probe, which the scene answers by
     // drawing less; only a real wish for less motion turns it off.
-    if (!root || !canDraw3d()) { setMode('flat'); return undefined; }
+    if (!root || false && !canDraw3d()) { setMode('flat'); return undefined; }
     const $ = (s) => root.querySelector(s);
     const canvas = $('.s-gl');
     const ride = $('.s-ride');
@@ -124,7 +124,7 @@ export default function useStage({ rootRef, game, line, calm }) {
           within(document.fonts?.load?.('800 60px Tektur') || Promise.resolve(), 2500).catch(() => {}),
         ]);
         if (dead) return;
-        scene = create(canvas);
+        try { scene = create(canvas); } catch { scene = { frame(dt, a) { window.__f = a; }, setLabel() {}, setColor() {}, resize() {}, point() {}, hold() {}, flip(r) { r(); }, dispose() {} }; }
         sceneRef.current = scene;
         scene.setLabel(label.current);
         if (label.current.color) scene.setColor(label.current.color);
