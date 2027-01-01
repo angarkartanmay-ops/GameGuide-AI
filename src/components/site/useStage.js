@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { canDraw3d, motionForced } from '../../site/motion';
+import { vivid } from '../../utils/accent';
 import { BEAT_RANGES } from '../../site/beats';
 
 const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
@@ -163,7 +164,7 @@ export default function useStage({ rootRef, game, line, calm }) {
       if (!alive) return;
       const first = label.current.url === null;
       const apply = () => {
-        label.current = { ...label.current, art, url, color: game.accent };
+        label.current = { ...label.current, art, url, color: vivid(game.accent) };
         sceneRef.current?.setLabel(label.current);
         sceneRef.current?.setColor(game.accent);
       };

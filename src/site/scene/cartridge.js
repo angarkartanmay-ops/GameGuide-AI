@@ -3,10 +3,11 @@
 // written under it. Modelled one unit wide, centred on the origin, facing +z.
 
 import {
-  BoxGeometry, CanvasTexture, Color, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  BoxGeometry, CanvasTexture, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PlaneGeometry, Shape, SRGBColorSpace,
 } from 'three';
 import { G_PATH, G_STROKE, DIAMOND } from '../brandMark.js';
+import { vivid } from '../../utils/accent.js';
 import { COLORS, neon } from './world.js';
 
 const W = 1;
@@ -158,7 +159,7 @@ export function buildCartridge() {
   group.add(label, rim, back);
 
   const setColor = (hex) => {
-    light.color.copy(new Color(hex)).multiplyScalar(1.5);
+    light.color.set(vivid(hex)).multiplyScalar(1.5);
   };
   setColor(COLORS.gem);
   return {

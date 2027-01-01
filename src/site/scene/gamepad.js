@@ -31,9 +31,12 @@ export const STOPS = [
 // The right half of the outline, top centre to bottom centre.
 const HALF = [[0, 0.4], [0.3, 0.4], [0.36, 0.46], [0.68, 0.46], [0.84, 0.3], [1, -0.3], [1, -0.56], [0.88, -0.68], [0.74, -0.68], [0.48, -0.3], [0, -0.3]];
 
-function outline(scale = 1) {
+// The same, 0.07 further in: the hole in the lit seam.
+const INSIDE = [[0, 0.33], [0.27, 0.33], [0.34, 0.39], [0.65, 0.39], [0.78, 0.27], [0.93, -0.3], [0.93, -0.53], [0.85, -0.61], [0.78, -0.61], [0.53, -0.23], [0, -0.23]];
+
+function outline(scale = 1, half = HALF) {
   const s = new Shape();
-  const all = [...HALF, ...HALF.slice(1, -1).reverse().map(([x, y]) => [-x, y])];
+  const all = [...half, ...half.slice(1, -1).reverse().map(([x, y]) => [-x, y])];
   all.forEach(([x, y], i) => s[i ? 'lineTo' : 'moveTo'](x * scale, (y + 0.08) * scale - 0.08));
   s.closePath();
   return s;
@@ -94,12 +97,12 @@ export function buildGamepad() {
   };
 
   const layer = (z) => { const g = new Group(); g.userData.z = z; group.add(g); return g; };
-  const back = layer(-0.62);
-  const gut = layer(-0.3);
-  const board = layer(-0.04);
+  const back = layer(-1.05);
+  const gut = layer(-0.62);
+  const board = layer(-0.2);
   const seam = layer(0.14);
-  const face = layer(0.36);
-  const keys = layer(0.66);
+  const face = layer(0.52);
+  const keys = layer(0.96);
   const rest = new Map([[back, -0.085], [gut, -0.03], [board, 0], [seam, 0], [face, 0.085], [keys, 0.16]]);
   const put = (parent, geometry, material, x = 0, y = 0, z = 0) => {
     const m = new Mesh(geometry, material);
@@ -110,7 +113,9 @@ export function buildGamepad() {
 
   put(back, slab(outline(), 0.1, 0.05, 3), shell);
   put(face, slab(outline(), 0.09, 0.045, 3), shell);
-  put(seam, slab(outline(1.028), 0.02, 0.004, 1), lit('seam', COLORS.cyan, 1));
+  const ring = outline(1.028);
+  ring.holes.push(outline(1, INSIDE));
+  put(seam, slab(ring, 0.02, 0.004, 1), lit('seam', COLORS.cyan, 1));
 
   // Battery and the two motors.
   put(gut, slab(cut(0.62, 0.3, 0.05), 0.07, 0.01), dark, 0, 0.1);
@@ -169,7 +174,8 @@ export function buildGamepad() {
   }
 
   const layers = [...rest.keys()];
-  /** at: which stop (0 to 5, fractions between). open: 0 whole, 1 apart. */
+  /** Returns how far Stealth has turned the lights down, 0 to 1.
+   *  at: which stop (0 to 5, fractions between). open: 0 whole, 1 apart. */
   function pose(at, open, time) {
     const i = Math.floor(clamp(at, 0, STOPS.length - 1));
     const j = Math.min(STOPS.length - 1, i + 1);
@@ -184,6 +190,7 @@ export function buildGamepad() {
     }
     for (const g of keys.children) if (g.userData.stick !== undefined) g.rotation.set(Math.sin(time * 1.3 + g.userData.stick) * 0.22 * weight('sticks'), Math.cos(time * 1.3 + g.userData.stick) * 0.22 * weight('sticks'), 0);
     group.rotation.set(mix(STOPS[i].rx, STOPS[j].rx, f) + Math.sin(time * 0.6) * 0.03, mix(STOPS[i].ry, STOPS[j].ry, f) + Math.sin(time * 0.45) * 0.07 - (1 - e) * 2.4, 0);
+    return hush;
   }
 
   return {

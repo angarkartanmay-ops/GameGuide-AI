@@ -14,12 +14,13 @@ import GamePanel from './GamePanel';
 import StealthSweep from './StealthSweep';
 import useGameAmbience from '../../hooks/useGameAmbience';
 import usePageMeta from '../../site/usePageMeta';
+import { vivid } from '../../utils/accent';
 import { latestSpoilerMeta } from '../../utils/gameContext';
 import '../../styles/codex.css';
 
 /**
- * The chat screen: the same world as the landing. Answers are guide pages
- * against the sky, the question box floats on the sea, and the game being
+ * The chat screen: the same world as the landing. Answers are lit screens in
+ * the dark, the question box stands on the grid, and the game being
  * talked about is the cartridge in the slot, its colour carried through the
  * screen. Owns layout only: conversation state lives in useChat
  * (App), game art in useGameAmbience.
@@ -82,7 +83,7 @@ export default function CodexShell({
 
   // The panel belongs to a conversation about a game; Stealth keeps none.
   const panel = !!ambience.name && !stealthMode && messages.length > 0;
-  const style = ambience.accent ? { '--codex-accent': ambience.accent } : undefined;
+  const style = ambience.accent ? { '--codex-accent': vivid(ambience.accent) } : undefined;
 
   return (
     <div className={`codex${stealthMode ? ' is-stealth' : ''}${panel ? ' has-panel' : ''}`} style={style}>

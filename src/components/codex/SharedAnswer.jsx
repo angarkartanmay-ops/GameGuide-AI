@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import BrandMark from '../BrandMark';
+import { vivid } from '../../utils/accent';
 import { Shield } from 'lucide-react';
 import Cartridge from '../Cartridge';
 import MessageBubble from '../MessageBubble';
@@ -53,7 +54,7 @@ export default function SharedAnswer({ encoded, onAsk, onHome }) {
   }, [game]);
 
   const share = state.share;
-  const style = art.accent ? { '--codex-accent': art.accent } : undefined;
+  const style = art.accent ? { '--codex-accent': vivid(art.accent) } : undefined;
 
   // A follow-up like "best weapon for this fight?" means nothing in the
   // reader's own, empty chat — so it carries the question it followed.

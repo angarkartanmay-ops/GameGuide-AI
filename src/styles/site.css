@@ -144,7 +144,7 @@ html:has(.site) ::-webkit-scrollbar-thumb { background: #352d84; }
   min-height: max(100svh, 620px); padding-inline: var(--pad);
 }
 /* The grid without 3D: the same floor, laid down in CSS. */
-.is-wait .s-hero, .is-flat .s-hero, .s-page-head { background: linear-gradient(transparent, rgb(107 77 255 / 0.28) var(--horizon), var(--deep) 0); overflow: clip; }
+.is-wait .s-hero, .is-flat .s-hero, .s-page-head { isolation: isolate; background: linear-gradient(transparent, rgb(107 77 255 / 0.28) var(--horizon), var(--deep) 0); overflow: clip; }
 .is-wait .s-hero::before, .is-flat .s-hero::before, .s-page-head::before {
   content: ''; position: absolute; z-index: -1; left: -60%; right: -60%; top: var(--horizon); height: 120%; transform-origin: 50% 0; transform: perspective(340px) rotateX(64deg);
   background: linear-gradient(90deg, #4a3bd0 2px, transparent 0) 50% 0 / 76px 76px, linear-gradient(#4a3bd0 2px, transparent 0) 50% 0 / 76px 76px;

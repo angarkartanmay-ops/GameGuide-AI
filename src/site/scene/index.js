@@ -23,7 +23,6 @@ export default function createScene(canvas) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.autoClear = false;
-  renderer.setClearColor(new Color(COLORS.void), 1);
 
   const world = buildWorld();
   const cart = buildCartridge();
@@ -41,9 +40,10 @@ export default function createScene(canvas) {
   const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
   const worldPass = new RenderPass(world.scene, world.camera);
   const overPass = new RenderPass(over, lens);
-  const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.62, 0.5, 1);
+  const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.46, 0.5, 1);
   for (const pass of [worldPass, overPass, bloom, new OutputPass()]) composer.addPass(pass);
   let glow = true;
+  const night = new Color(COLORS.void);
 
   let w = 0;
   let h = 0;
@@ -83,6 +83,7 @@ export default function createScene(canvas) {
 
   /** Draw the level, the things in front of it, or both. */
   function draw(back, front) {
+    over.background = back ? null : night;
     if (glow) {
       worldPass.enabled = back;
       overPass.enabled = front;
@@ -110,14 +111,18 @@ export default function createScene(canvas) {
     cart.group.visible = !kit;
     if (kit) {
       const { rect: r, at, open } = kit;
-      pad.pose(at, open, time);
+      const hush = pad.pose(at, open, time);
+      cool.intensity = 3 * (1 - hush * 0.75);
+      warm.intensity = 3.4 * (1 - hush * 0.95);
       pad.group.rotation.y += pointer.x * 0.18 + speed * 0.12;
       pad.group.rotation.x -= pointer.y * 0.1;
       pad.group.position.set(r.left + r.width / 2 - w / 2, h / 2 - (r.top + r.height / 2) + Math.sin(time * 0.9) * 6, 0);
-      pad.group.scale.setScalar(Math.min(r.width / 2.3, r.height / 1.7));
+      pad.group.scale.setScalar(Math.min(r.width / 2.9, r.height / 2));
       draw(false, true);
       return;
     }
+    cool.intensity = 3;
+    warm.intensity = 3.4;
     world.update(p, time, { aspect: w / h, wide: w >= 820, speed });
 
     const dive = ease(clamp((p - 0.03) / 0.085));

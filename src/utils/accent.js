@@ -90,3 +90,13 @@ export function ensureContrast(rgb, bg = { r: 7, g: 9, b: 13 }, min = 4.5) {
 export function toHex({ r, g, b }) {
   return `#${[r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')}`;
 }
+
+/** The same hue as a lit sign: game accents are often too grey to glow. */
+export function vivid(hex) {
+  const n = /^#([0-9a-f]{6})$/i.exec(hex || '');
+  if (!n) return hex;
+  const v = parseInt(n[1], 16);
+  const { h, s, l } = rgbToHsl({ r: v >> 16, g: (v >> 8) & 255, b: v & 255 });
+  if (s < 0.06) return hex;
+  return toHex(hslToRgb({ h, s: Math.max(s, 0.95), l: Math.min(0.68, Math.max(l, 0.56)) }));
+}

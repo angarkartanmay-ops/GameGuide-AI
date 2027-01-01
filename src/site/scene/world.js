@@ -308,10 +308,10 @@ const gridMaterial = () => new ShaderMaterial({
       float far = length(vAt.xz - cameraPosition.xz);
       float r = length(vAt.xz);
       float near = exp(-length(vAt.xz - uHere.xz) * 0.16);
-      vec3 c = VOID * 1.5 + vec3(0.012, 0.006, 0.05);
+      vec3 c = VOID * 1.4;
       float g = grid(vAt.xz, 2.0, 1.3);
       float G = grid(vAt.xz, 10.0, 1.9);
-      c += vec3(0.10, 0.06, 0.62) * g * 0.55 + vec3(0.02, 0.50, 0.95) * G * 0.5;
+      c += vec3(0.10, 0.06, 0.62) * g * 0.4 + vec3(0.02, 0.42, 0.9) * G * 0.34;
       c += vec3(0.05, 0.7, 1.0) * g * near * 0.9;
       float ring = uRing * 70.0;
       float wave = smoothstep(5.0, 0.0, abs(r - ring)) * (1.0 - uRing) * step(0.001, uRing);
@@ -330,7 +330,7 @@ function shaft(radiusTop, radiusBottom, height, color, strength) {
     transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
     uniforms: { uColor: { value: new Color(color) }, uOn: { value: strength } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uOn; void main() { gl_FragColor = vec4(uColor * pow(1.0 - vUv.y, 1.8) * uOn, 1.0); }',
+    fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uOn; void main() { gl_FragColor = vec4(uColor * pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.8) * uOn, 1.0); }',
   }));
 }
 
@@ -454,6 +454,7 @@ export function buildWorld() {
     const t = tiles[i];
     return [Math.sin(t.angle) * -k * 1.5, Math.cos(t.angle) * k * 1.5];
   };
+  const posts = [];
   [[1, -0.72, 1], [3, 0.7, 0.7], [4, -0.74, 1.35], [8, 0.72, 0.9], [12, -0.72, 1.2], [13, 0.74, 0.65], [18, 0.7, 1.15], [19, -0.74, 0.7], [24, -0.7, 1.3], [26, 0.74, 0.8]].forEach(([i, k, size]) => {
     const post = new Group();
     const body = new Mesh(new CylinderGeometry(0.16, 0.22, size * 1.5, 6), postBody);
@@ -466,6 +467,7 @@ export function buildWorld() {
     const [x, z] = side(i, k);
     post.position.set(x, 0, z);
     ground[i].g.add(post);
+    posts.push(post);
   });
 
   // The three things it reads, projected beside the path.
@@ -476,10 +478,9 @@ export function buildWorld() {
     const light = neon(color, 1.5);
     const border = bars([[0, 1.17, 0, 1.86, 0.045, 0.045], [0, -1.17, 0, 1.86, 0.045, 0.045], [-0.91, 0, 0, 0.045, 2.38, 0.045], [0.91, 0, 0, 0.045, 2.38, 0.045]], light);
     const beam = shaft(0.95, 0.12, 1.5, color, 0.5);
-    beam.position.y = -2.6;
+    beam.position.y = -1.86;
     m.add(screen, border, beam);
-    const t = tiles[5 + i * 1.5 | 0];
-    m.userData.home = new Vector3(t.cx - 2.9 + i * 1.15, 1.9, t.cz - 2.2 - i * 0.55 + (i === 0 ? 1.3 : 0));
+    m.userData.home = new Vector3(tiles[6].cx - 6 + i * 2.05, 1.9, tiles[6].cz - 0.6 - i * 0.9);
     scene.add(m);
     return m;
   });
@@ -490,9 +491,9 @@ export function buildWorld() {
   pole.position.y = 1.5;
   const clothShape = new Shape();
   clothShape.moveTo(0, 0).lineTo(1.5, 0).lineTo(1.15, -0.5).lineTo(1.5, -1).lineTo(0, -1);
-  const cloth = new Mesh(new ExtrudeGeometry(clothShape, { depth: 0.06, bevelEnabled: false }), neon(COLORS.gem, 1.25));
+  const cloth = new Mesh(new ExtrudeGeometry(clothShape, { depth: 0.06, bevelEnabled: false }), neon(COLORS.gem, 1.05));
   cloth.position.set(0.06, 2.95, -0.03);
-  const beam = shaft(0.5, 0.5, 9, COLORS.gem, 0.55);
+  const beam = shaft(0.42, 0.3, 8, COLORS.gem, 0.13);
   flag.add(pole, cloth, beam);
   const [fx, fz] = side(FLAG_AT, -0.66);
   flag.position.set(fx, 0, fz);
@@ -526,10 +527,10 @@ export function buildWorld() {
   chest.position.set(ct.cx + Math.cos(out) * 2.9, 0, ct.cz + Math.sin(out) * 2.9);
   const islet = new Mesh(new CylinderGeometry(1.15, 1, 0.5, 8), [sideMat, lambert(COLORS.slab), sideMat]);
   islet.position.y = 0.15;
-  const brim = new Mesh(new TorusGeometry(1.12, 0.035, 6, 8), neon(COLORS.gem, 1.5));
+  const brim = new Mesh(new TorusGeometry(1.12, 0.03, 6, 8), neon(COLORS.gem, 1.15));
   brim.rotation.set(Math.PI / 2, 0, Math.PI / 8);
   brim.position.y = 0.41;
-  const gold = neon(COLORS.gem, 1.5);
+  const gold = neon(COLORS.gem, 1.15);
   const shell = lambert('#2a2266');
   const box = new Mesh(new BoxGeometry(1.15, 0.6, 0.8), shell);
   box.position.y = 0.72;
@@ -542,18 +543,18 @@ export function buildWorld() {
   lidEdges.position.copy(lidMesh.position);
   lid.add(lidMesh, lidEdges);
   lid.position.set(0, 1.02, -0.4);
-  const spill = shaft(1.1, 0.42, 2.8, COLORS.gem, 0.9);
+  const spill = shaft(1, 0.36, 2.6, COLORS.gem, 0.2);
   spill.position.y = 0.95;
-  const loot = [0, 1, 2].map(() => new Mesh(diamondGeometry(0.5), neon(COLORS.gem, 1.25)));
+  const loot = [0, 1, 2].map(() => new Mesh(diamondGeometry(0.5), lambert(COLORS.gem, { emissive: COLORS.gem, emissiveIntensity: 0.6 })));
   loot.forEach(m => m.scale.setScalar(0.15));
   chest.add(islet, brim, box, boxEdges, lid, spill, ...loot);
   scene.add(chest);
 
   // The diamond you follow: a lit core, a ring around it, and its trail.
-  const gem = new Mesh(diamondGeometry(0.9), new MeshLambertMaterial({ color: COLORS.gem, emissive: COLORS.gem, emissiveIntensity: 0.95 }));
+  const gem = new Mesh(diamondGeometry(0.9), new MeshLambertMaterial({ color: COLORS.gem, emissive: COLORS.gem, emissiveIntensity: 0.55 }));
   const halo = new Mesh(new TorusGeometry(3.4, 0.07, 6, 48), neon(COLORS.gem, 1.6));
   gem.add(halo);
-  const lamp = new PointLight(COLORS.gem, 26, 11, 1.7);
+  const lamp = new PointLight(COLORS.gem, 20, 10, 1.7);
   const TRAIL = 16;
   const trail = new InstancedMesh(new BoxGeometry(1, 1, 1), neon(COLORS.gem, 1.3), TRAIL);
   trail.frustumCulled = false;
@@ -595,12 +596,14 @@ export function buildWorld() {
       cover.rotation.z = (1 - c) * 1.2;
       // Reached tiles turn cyan; the one you stand on is yours. At the end
       // the power runs down the whole path.
-      const been = ease(clamp(s + 0.9 - i));
-      const here = clamp(1 - Math.abs(s - i) * 1.6) * (1 - up);
+      const here = clamp((0.58 - Math.abs(s - i)) * 7) * (1 - up);
+      const been = ease(clamp(s + 0.9 - i)) * (1 - here);
       const on = ease(clamp(up * 2.6 - 0.9 - (i / lastTile) * 0.7));
-      edge.color.copy(tone.ahead).lerp(tone.behind, Math.max(been, on)).lerp(tone.here, here).multiplyScalar(1 + been * 0.7);
+      edge.color.copy(tone.ahead).lerp(tone.behind, Math.max(been, on)).lerp(tone.here, here).multiplyScalar(1 + Math.max(been, here) * 0.7);
       top.emissive.copy(tone.black).lerp(tone.lit, on * 0.95);
     });
+
+    posts.forEach((m) => { m.scale.y = 1 - ease(clamp(up * 1.6)); m.visible = m.scale.y > 0.01; });
 
     playerAt(s, player);
     const sink = clamp(k.lead + 6) * (1 - k.hero);
@@ -611,10 +614,11 @@ export function buildWorld() {
     gem.rotation.set(-Math.PI / 2 * ease(up), (1 - up) * (time * 0.9 + s * 1.1), 0);
     gem.scale.setScalar(Math.max(0.001, mix(0.36, 1, ease(up)) * sink));
     gem.visible = sink > 0.01;
+    gem.material.emissiveIntensity = mix(0.55, 1.15, up);
     halo.rotation.set(1.2 + Math.sin(time * 0.7) * 0.3, time * 1.3, 0);
     halo.scale.setScalar(Math.max(0.001, 1 - up));
     lamp.position.copy(gem.position);
-    lamp.intensity = 26 * sink * (1 - up * 0.6);
+    lamp.intensity = 20 * sink * (1 - up * 0.6);
     for (let i = 0; i < TRAIL; i++) {
       const q = s - (i + 1) * 0.17;
       const size = q > 0 ? (1 - i / TRAIL) * 0.17 * sink * (1 - up) : 0;
@@ -655,7 +659,7 @@ export function buildWorld() {
     const lidUp = ease(clamp(k.chest * 1.6 - 0.6));
     lid.rotation.x = -1.9 * lidUp;
     spill.visible = lidUp > 0.02;
-    spill.material.uniforms.uOn.value = 0.9 * lidUp;
+    spill.material.uniforms.uOn.value = 0.2 * lidUp;
     loot.forEach((m, i) => {
       const t = ease(clamp(k.chest * 2 - 1 - i * 0.1));
       m.position.set((i - 1) * 0.62 * t, 0.8 + t * (1.15 + (i === 1 ? 0.35 : 0)) + Math.sin(time * 2 + i) * 0.06, 0.1);

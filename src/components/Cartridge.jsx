@@ -1,4 +1,5 @@
 import React from 'react';
+import { vivid } from '../utils/accent';
 import '../styles/cartridge.css';
 
 /**
@@ -8,7 +9,7 @@ import '../styles/cartridge.css';
  */
 export default function Cartridge({ art, accent, line, tall = false, cors = false, className = '', onArtError }) {
   return (
-    <span className={`cart${tall ? ' cart--tall' : ''} ${className}`.trim()} style={accent ? { '--cart': accent } : undefined}>
+    <span className={`cart${tall ? ' cart--tall' : ''} ${className}`.trim()} style={accent ? { '--cart': vivid(accent) } : undefined}>
       <span className="cart__body">
         <span className="cart__grip" />
         <span className="cart__label">

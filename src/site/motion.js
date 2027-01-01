@@ -13,12 +13,6 @@ const REDUCE_MQ = '(prefers-reduced-motion: reduce)';
 const FORCE_KEY = 'gg.motion';
 const listeners = new Set();
 
-// ?motion=on switches it on from a link, which is also how to see the 3D
-// layer on a machine that draws it in software (a test browser).
-try {
-  if (new URLSearchParams(window.location.search).get('motion') === 'on') window.localStorage.setItem(FORCE_KEY, '1');
-} catch { /* no window, or storage blocked */ }
-
 export function motionForced() {
   try { return window.localStorage.getItem(FORCE_KEY) === '1'; } catch { return false; }
 }
