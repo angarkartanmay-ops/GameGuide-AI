@@ -805,6 +805,6 @@ export function buildWorld({ noise } = {}) {
   return {
     scene, camera, update, dispose, tiles, gem, dial, street: floor,
     /** Rain and shadows, on or off. */
-    weather(rain, shadows) { raining = rain; shaded = shadows; moon.castShadow = shadows; },
+    weather(rain, shadows) { raining = rain; shaded = shadows; },
   };
 }

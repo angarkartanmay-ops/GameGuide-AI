@@ -4,7 +4,7 @@
 
 import {
   AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, HalfFloatType, LinearFilter, LinearMipmapLinearFilter,
-  LineSegments, Matrix4, PerspectiveCamera, Plane, ShaderMaterial, Vector3, Vector4, WebGLRenderTarget,
+  LineSegments, Matrix4, PerspectiveCamera, Plane, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget,
 } from 'three';
 
 export const GLOW = /* glsl */`
@@ -184,18 +184,42 @@ export function makeRain(count) {
 
 /** The last pass: what a camera does to light, as the scene gets real. */
 export const LENS = {
-  uniforms: { tDiffuse: { value: null }, uReal: { value: 0 }, uTime: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uReal: { value: 0 }, uTime: { value: 0 }, uTexel: { value: new Vector2(1, 1) }, uSoft: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: /* glsl */`
-    varying vec2 vUv; uniform sampler2D tDiffuse; uniform float uReal; uniform float uTime;
+    varying vec2 vUv; uniform sampler2D tDiffuse; uniform float uReal; uniform float uTime; uniform float uSoft; uniform vec2 uTexel;
+    vec3 tone(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b))); }
+    vec3 untone(vec3 c) { return c / max(0.002, 1.0 - max(c.r, max(c.g, c.b))); }
+    float luma(vec3 c) { return dot(c, vec3(0.35, 0.5, 0.15)); }
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
       vec2 d = vUv - 0.5;
       float e = dot(d, d);
       vec3 c = texture2D(tDiffuse, vUv).rgb;
+      if (uSoft > 0.5) { // smooth stepped edges, along the way they run
+        vec3 m = tone(c);
+        float M = sqrt(luma(m));
+        float nw = sqrt(luma(tone(texture2D(tDiffuse, vUv + uTexel * vec2(-0.5, 0.5)).rgb)));
+        float ne = sqrt(luma(tone(texture2D(tDiffuse, vUv + uTexel * vec2(0.5, 0.5)).rgb)));
+        float sw = sqrt(luma(tone(texture2D(tDiffuse, vUv + uTexel * vec2(-0.5, -0.5)).rgb)));
+        float se = sqrt(luma(tone(texture2D(tDiffuse, vUv + uTexel * vec2(0.5, -0.5)).rgb)));
+        float lo = min(M, min(min(nw, ne), min(sw, se)));
+        float hi = max(M, max(max(nw, ne), max(sw, se)));
+        if (hi - lo > max(0.02, hi * 0.07)) {
+          vec2 dir = vec2((sw + se) - (nw + ne), (ne + se) - (nw + sw));
+          float k = 1.0 / (min(abs(dir.x), abs(dir.y)) + 0.01);
+          dir = clamp(dir * k, -6.0, 6.0) * uTexel;
+          vec3 a = 0.5 * (tone(texture2D(tDiffuse, vUv - dir * 0.167).rgb) + tone(texture2D(tDiffuse, vUv + dir * 0.167).rgb));
+          vec3 b = a * 0.5 + 0.25 * (tone(texture2D(tDiffuse, vUv - dir * 0.5).rgb) + tone(texture2D(tDiffuse, vUv + dir * 0.5).rgb));
+          float B = sqrt(luma(b));
+          c = untone(B < lo || B > hi ? a : b);
+        }
+      }
       if (uReal > 0.01) { // lenses split colours a little towards the corners
-        c.r = texture2D(tDiffuse, vUv + d * e * 0.006 * uReal).r;
-        c.b = texture2D(tDiffuse, vUv - d * e * 0.006 * uReal).b;
+        vec3 was = texture2D(tDiffuse, vUv).rgb;
+        c.r += texture2D(tDiffuse, vUv + d * e * 0.006 * uReal).r - was.r;
+        c.b += texture2D(tDiffuse, vUv - d * e * 0.006 * uReal).b - was.b;
+        c = max(c, 0.0);
       }
       // Film holds its blacks and rolls bright light off instead of clipping it.
       vec3 k = c * 1.12;

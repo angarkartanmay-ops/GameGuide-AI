@@ -23,6 +23,32 @@ import { buildGamepad } from './gamepad.js';
 
 const FOV = 26;
 
+/**
+ * How much to spend on a frame, from the most to the least. Measured on a
+ * laptop's built-in graphics: smoothing every edge in hardware costs more than
+ * the glow, the rain, the shadows and the puddles put together, so that goes
+ * first and the puddles go last.
+ *   ratio    pixels drawn per page pixel
+ *   samples  hardware edge smoothing; with none, the last pass does it (street.js)
+ *   bloom    how coarse the glow is, 0 for none
+ *   mirror   height of the puddles' picture, 0 for none
+ *   every    how many frames that picture and the shadows last
+ */
+export const spend = (small, dpr) => [
+  { ratio: Math.min(dpr, 2), samples: 4, bloom: 1, mirror: 640, every: 1, rain: true, shadows: true },
+  { ratio: Math.min(dpr, small ? 1.5 : 1.25), samples: 0, bloom: 2, mirror: small ? 320 : 512, every: 2, rain: true, shadows: true },
+  { ratio: Math.min(dpr, small ? 1.2 : 1), samples: 0, bloom: 2, mirror: 320, every: 2, rain: true, shadows: true },
+  { ratio: Math.min(dpr, small ? 1 : 0.85), samples: 0, bloom: 3, mirror: 256, every: 3, rain: false, shadows: false },
+  { ratio: Math.min(dpr, small ? 0.9 : 0.75), samples: 0, bloom: 0, mirror: 0, every: 1, rain: false, shadows: false },
+];
+
+/** Phones and built-in graphics start a step down, so they never have to stumble first. */
+function startAt(gl, small) {
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '');
+  return small || /intel|uhd|iris|adreno|mali|powervr|vega|radeon\(tm\) graphics/i.test(name) ? 1 : 0;
+}
+
 export default function createScene(canvas) {
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = SRGBColorSpace;
@@ -38,12 +64,10 @@ export default function createScene(canvas) {
   const cart = buildCartridge({ noise });
   const pad = buildGamepad({ noise });
   const env = makeEnvironment(renderer, COLORS);
-  // How much to spend on a frame. Most devices settle on the first two or three.
-  // ratio: pixels drawn per page pixel. samples: smoothing of edges. bloom: how
-  // coarse the glow is, 0 for none. mirror: height of the puddles' picture, 0
-  // for none. every: how many frames that picture and the shadows last.
-  const q = { ratio: Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2), samples: 4, bloom: 1, mirror: small ? 320 : 640, every: 1, rain: true, shadows: true };
-  const mirror = makeMirror(world.street, q.mirror);
+  const steps = spend(small, window.devicePixelRatio || 1);
+  let step = startAt(renderer.getContext(), small);
+  const q = { ...steps[step] };
+  const mirror = makeMirror(world.street, q.mirror || 320);
   let wet = 1; // how much the street reflects
   let dry = 1;
   let turn = 0;
@@ -97,28 +121,32 @@ export default function createScene(canvas) {
     lens.aspect = w / h;
     lens.position.z = h / 2 / Math.tan((FOV * Math.PI) / 360);
     lens.updateProjectionMatrix();
+    camera.uniforms.uTexel.value.set(1 / (w * q.ratio), 1 / (h * q.ratio));
   }
-  resize();
+  set(q);
 
-  // If the device can't keep up, draw fewer pixels, then do without the rain,
-  // shadows and reflections, and last without the glow. It still turns real.
+  // If the device can't keep up, take a step down. It still turns real.
   let slow = 0;
-  let seen = 0;
+  let wait = 1.5; // seconds to settle in, at the start and after each step
   function pace(dt) {
-    if (++seen < 30) return;
-    slow = slow * 0.95 + (dt > 0.026 ? 0.05 : 0);
-    if (slow < 0.5) return;
+    if (step === steps.length - 1 || dt > 0.09) return; // a hitch is not a pace
+    wait -= dt;
+    if (wait > 0) return;
+    slow = slow * 0.96 + (dt > 0.027 ? 0.04 : 0);
+    if (slow < 0.6) return;
     slow = 0;
-    seen = 0;
+    wait = 1;
+    set(steps[++step]);
   }
   function set(next) {
-    const was = { ...q };
+    const was = q.samples;
     Object.assign(q, next);
     wet = q.mirror ? 1 : 0;
-    if (q.mirror && q.mirror !== was.mirror) mirror.resize(q.mirror);
+    if (q.mirror) mirror.resize(q.mirror);
     bloom.enabled = !!q.bloom;
     world.weather(q.rain, q.shadows);
-    if (q.samples !== was.samples) for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = q.samples; t.dispose(); }
+    camera.uniforms.uSoft.value = q.samples ? 0 : 1;
+    if (q.samples !== was) for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = q.samples; t.dispose(); }
     resize();
   }
 
@@ -134,7 +162,7 @@ export default function createScene(canvas) {
     // The puddles can skip a frame and still keep their place: each picture
     // comes with where it was taken from.
     turn++;
-    renderer.shadowMap.needsUpdate = turn % q.every === q.every - 1;
+    renderer.shadowMap.needsUpdate = turn === 1 || (q.shadows && turn % q.every === q.every - 1);
     if (back && shine && real > 0.02 && turn % q.every === 0) mirror.draw(renderer, world.scene, world.camera);
     worldPass.enabled = back;
     overPass.enabled = front;
@@ -152,6 +180,7 @@ export default function createScene(canvas) {
   function frame(dt, { p, rect, speed = 0, kit = null, real }) {
     if (window.__gg.off) return;
     time += dt;
+    if (!window.__gg.hold) pace(dt);
     pad.group.visible = !!kit;
     cart.group.visible = !kit;
     if (kit) {
@@ -206,7 +235,7 @@ export default function createScene(canvas) {
   const ready = Promise.all([renderer.compileAsync(world.scene, world.camera), renderer.compileAsync(over, lens)]);
   renderer.setRenderTarget(null);
 
-  window.__gg = { q, set, world, over, composer, mirror, renderer, bloom, off: false, bench(o, n = 24) { const gl = renderer.getContext(); const px = new Uint8Array(4); const go = () => { this.off = false; frame(0.001, o); this.off = true; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; for (let i = 0; i < 4; i++) go(); const t = performance.now(); for (let i = 0; i < n; i++) go(); return +((performance.now() - t) / n).toFixed(2); } };
+  window.__gg = { get step() { return step; }, steps, q, set, world, over, composer, mirror, renderer, bloom, off: false, bench(o, n = 24) { const gl = renderer.getContext(); const px = new Uint8Array(4); const go = () => { this.off = false; frame(0.001, o); this.off = true; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; for (let i = 0; i < 4; i++) go(); const t = performance.now(); for (let i = 0; i < n; i++) go(); return +((performance.now() - t) / n).toFixed(2); } };
   return {
     ready,
     frame,
