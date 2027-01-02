@@ -15,7 +15,7 @@ import {
   Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, PMREMGenerator,
   RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, ShapeUtils, SphereGeometry, Vector2, Vector3,
 } from 'three';
-import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -168,6 +168,54 @@ if (uGlass > 0.0) { // what you would see through it, bent, with a little fire a
 #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `real${morphs ? 1 : 0}`;
+  return m;
+}
+
+// ─── Many as one ───────────────────────────────────────────────────────────
+
+/**
+ * Join parts that each belong to a tile into one mesh, so the whole path is a
+ * single thing to draw. parts: [geometry, x, z, tile]. Each part keeps its own
+ * middle, and crowd() moves it from there.
+ */
+export function join(parts) {
+  return mergeGeometries(parts.map(([g, x, z, tile]) => {
+    const n = g.attributes.position.count;
+    const spot = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) spot.set([x, z, tile], i * 3);
+    g.setAttribute('aSpot', new Float32BufferAttribute(spot, 3));
+    return g;
+  }));
+}
+
+/**
+ * Let a material draw joined parts. move: { uTile, uStand }: uTile holds each
+ * tile's colour (rgb) and height (w); uStand squashes the parts. turn: each
+ * part also grows and tips over by uOpen, one number a tile. tone: it takes
+ * its tile's colour.
+ */
+export function crowd(m, move, count, { tone = false, turn = false } = {}) {
+  const before = m.onBeforeCompile;
+  const key = m.customProgramCacheKey?.() ?? '';
+  m.onBeforeCompile = (s, renderer) => {
+    before?.call(m, s, renderer);
+    Object.assign(s.uniforms, move);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute vec3 aSpot; uniform vec4 uTile[${count}]; uniform float uStand; ${turn ? `uniform float uOpen[${count}];` : ''} ${tone ? 'varying vec3 vTone;' : ''}`)
+      .replace('#include <project_vertex>', /* glsl */`{
+  vec4 tile = uTile[int(aSpot.z + 0.5)];
+  ${turn ? 'float c = uOpen[int(aSpot.z + 0.5)]; float a = (1.0 - c) * 1.2; transformed *= c; transformed.xy = mat2(cos(a), sin(a), -sin(a), cos(a)) * transformed.xy;' : ''}
+  transformed = vec3(transformed.x + aSpot.x, transformed.y * uStand + tile.w, transformed.z + aSpot.y);
+  ${tone ? 'vTone = tile.rgb;' : ''}
+}
+#include <project_vertex>`);
+    s.vertexShader = s.vertexShader.replace('vAt = transformed;', 'vAt = transformed + vec3(aSpot.x, 0.0, aSpot.y);');
+    if (tone) s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTone;')
+      .replace('#include <color_fragment>', m.isMeshStandardMaterial ? '#include <color_fragment>\ntotalEmissiveRadiance += vTone;' : '#include <color_fragment>\ndiffuseColor.rgb *= vTone;');
+  };
+  m.customProgramCacheKey = () => `${key}crowd${count}${tone}${turn}`;
   return m;
 }
 

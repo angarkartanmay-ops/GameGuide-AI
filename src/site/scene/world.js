@@ -15,11 +15,11 @@
 
 import {
   AdditiveBlending, BackSide, BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DirectionalLight,
-  DoubleSide, Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial, Object3D,
-  PerspectiveCamera, PlaneGeometry, PointLight, RepeatWrapping, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace,
-  TorusGeometry, Vector3,
+  DoubleSide, Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D,
+  MeshDepthMaterial, PerspectiveCamera, PlaneGeometry, PointLight, RepeatWrapping, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace,
+  TorusGeometry, Vector3, Vector4,
 } from 'three';
-import { block, circle, clamp, corners, ease, glow, makeDial, mix, plate, realAt, solid, turned } from './real.js';
+import { block, circle, clamp, corners, crowd, ease, glow, join, makeDial, mix, plate, realAt, solid, turned } from './real.js';
 import { GLOW, makeRain, streetMaterial } from './street.js';
 import { G_PATH, G_STROKE, DIAMOND } from '../brandMark.js';
 
@@ -415,6 +415,10 @@ export function buildWorld({ noise } = {}) {
   const map = windows(rand);
   const towers = new Mesh(cityGeometry(rand), towerMaterial(dial, map));
   const rain = makeRain(700);
+  // Nearest first: whatever stands on the street hides it, and the sky goes last.
+  floor.renderOrder = 2;
+  towers.renderOrder = 3;
+  sky.renderOrder = 4;
   scene.add(sky, floor, towers, rain);
 
   // The mark's diamond as a sign on the skyline, behind the cartridge.
@@ -448,24 +452,27 @@ export function buildWorld({ noise } = {}) {
   const tiles = buildTiles();
   const hatchMap = hatch();
   const lidMat = stuff('#000000', { to: '#0a020c', emissive: hatchMap ? '#ffffff' : COLORS.pink, emissiveMap: hatchMap, rough: 0.25, coat: 1, scale: 0.7, bump: 0.12 });
-  const island = new Group();
-  const ground = tiles.map((t, i) => {
-    const g = new Group();
-    g.position.set(t.cx, 0, t.cz);
-    const top = stuff(COLORS.slab, {
-      to: '#23242c', rough: 0.72, scale: 0.55, bump: 0.5, wear: 0.9, wet: 1, shift: [i * 1.37, i * 0.53, i * 2.11], emissive: '#000000',
-    });
-    const edgeMat = tube(COLORS.violet, 1, { side: DoubleSide });
-    const slab = new Mesh(slabOf(t), top);
-    slab.castShadow = slab.receiveShadow = true;
-    g.add(slab, new Mesh(rimOf(t), edgeMat));
-    const lid = new Mesh(lidOf(t), lidMat);
-    lid.castShadow = true;
-    g.add(lid);
-    island.add(g);
-    return { g, lid, top, edge: edgeMat };
-  });
-  scene.add(island);
+  // The path is four meshes, whatever its length: slabs, edges, covers, posts.
+  const N = tiles.length;
+  const move = { uTile: { value: tiles.map(() => new Vector4(0, 0, 0, -3.4)) }, uStand: { value: 1 } };
+  const glowing = { ...move, uTile: { value: tiles.map(() => new Vector4(0, 0, 0, -3.4)) } };
+  const standing = { ...move, uStand: { value: 1 } };
+  const covers = { ...move, uOpen: { value: new Float32Array(N) } };
+  const path = (parts, material, moves, options, shadow = true) => {
+    const m = new Mesh(join(parts), crowd(material, moves, N, options));
+    m.frustumCulled = false;
+    if (shadow) {
+      m.castShadow = true;
+      m.customDepthMaterial = crowd(new MeshDepthMaterial(), moves, N, { turn: options?.turn });
+    }
+    scene.add(m);
+    return m;
+  };
+  path(tiles.map((t, i) => [slabOf(t), t.cx, t.cz, i]), stuff(COLORS.slab, {
+    to: '#23242c', rough: 0.72, scale: 0.55, bump: 0.5, wear: 0.9, wet: 1, emissive: '#000000',
+  }), move, { tone: true }).receiveShadow = true;
+  path(tiles.map((t, i) => [rimOf(t), t.cx, t.cz, i]), tube('#ffffff', 1, { side: DoubleSide }), glowing, { tone: true }, false);
+  const lids = path(tiles.map((t, i) => [lidOf(t), t.cx, t.cz, i]).slice(GATE_AT + 1), lidMat, covers, { turn: true });
 
   // Relay posts, standing on tiles and off the walking line.
   const postBody = stuff('#1d1850', { to: '#3b3e4a', rough: 0.42, metal: 0.9, scale: 1.4, bump: 0.14, wear: 0.7 });
@@ -476,24 +483,20 @@ export function buildWorld({ noise } = {}) {
     const t = tiles[i];
     return [Math.sin(t.angle) * -k * 1.5, Math.cos(t.angle) * k * 1.5];
   };
-  const posts = [];
+  const bodies = [];
+  const lamps = [];
   [[1, -0.72, 1], [3, 0.7, 0.7], [4, -0.74, 1.35], [8, 0.72, 0.9], [12, -0.72, 1.2], [13, 0.74, 0.65], [18, 0.7, 1.15], [19, -0.74, 0.7], [24, -0.7, 1.3], [26, 0.74, 0.8]].forEach(([i, k, size]) => {
-    const post = new Group();
     const H = size * 1.5;
-    const body = new Mesh(post6(0.22,
-      [[0, 0], [0, 0], [0.01, H * 0.2], [0.02, H * 0.4], [0.04, H * 0.68], [0.04, H * 0.7], [0.06, H], [0.06, H]],
-      [[0, 0], [0, 0.05], [0.06, 0.08], [0.08, 0.12], [0.1, H * 0.66], [0.11, H * 0.82], [0.1, H * 0.97], [0.13, H]]), postBody);
-    body.castShadow = true;
-    const ring = new Mesh(post6(0.19, [[0, -0.035], [0, 0], [0, 0.035]], [[0.06, -0.06], [0.045, 0], [0.06, 0.06]]), postLight);
-    ring.position.y = size * 1.1;
-    const tip = new Mesh(post6(0.16, [[0, -0.17], [0.05, -0.06], [0.1, 0.06], [0.159, 0.17]], [[0.06, -0.2], [0.05, -0.05], [0.075, 0.08], [0.159, 0.13]]), postLight);
-    tip.position.y = H + 0.22;
-    post.add(body, ring, tip);
+    const t = tiles[i];
     const [x, z] = side(i, k);
-    post.position.set(x, 0, z);
-    ground[i].g.add(post);
-    posts.push(post);
+    const put = (list, g, y = 0) => { g.translate(0, y, 0); g.attributes.aAt.applyMatrix4(new Matrix4().makeTranslation(0, y, 0)); list.push([g, t.cx + x, t.cz + z, i]); };
+    put(bodies, post6(0.22,
+      [[0, 0], [0, 0], [0.01, H * 0.2], [0.02, H * 0.4], [0.04, H * 0.68], [0.04, H * 0.7], [0.06, H], [0.06, H]],
+      [[0, 0], [0, 0.05], [0.06, 0.08], [0.08, 0.12], [0.1, H * 0.66], [0.11, H * 0.82], [0.1, H * 0.97], [0.13, H]]));
+    put(lamps, post6(0.19, [[0, -0.035], [0, 0], [0, 0.035]], [[0.06, -0.06], [0.045, 0], [0.06, 0.06]]), size * 1.1);
+    put(lamps, post6(0.16, [[0, -0.17], [0.05, -0.06], [0.1, 0.06], [0.159, 0.17]], [[0.06, -0.2], [0.05, -0.05], [0.075, 0.08], [0.159, 0.13]]), H + 0.22);
   });
+  const posts = [path(bodies, postBody, standing), path(lamps, postLight, standing, {}, false)];
 
   // The three things it reads, projected beside the path.
   const caseMat = stuff('#131040', { to: '#2b2e38', rough: 0.34, metal: 0.95, scale: 1.2, bump: 0.08, wear: 0.5 });
@@ -532,9 +535,9 @@ export function buildWorld({ noise } = {}) {
   cloth.position.set(0.06, 2.95, 0);
   const beam = shaft(0.42, 0.3, 8, COLORS.gem, 0.13);
   flag.add(pole, cloth, beam);
-  const [fx, fz] = side(FLAG_AT, -0.66);
+  const [fx, fz] = [0, 1].map(n => side(FLAG_AT, -0.66)[n] + [tiles[FLAG_AT].cx, tiles[FLAG_AT].cz][n]);
   flag.position.set(fx, 0, fz);
-  ground[FLAG_AT].g.add(flag);
+  scene.add(flag);
 
   // The spoiler barrier: two pylons and a hatched field across the path.
   const gate = new Group();
@@ -604,6 +607,7 @@ export function buildWorld({ noise } = {}) {
   trail.frustumCulled = false;
   scene.add(gem, lamp, trail);
 
+  const paint = new Color();
   const look = new Vector3();
   const player = new Vector3();
   const spot = new Vector3();
@@ -642,24 +646,24 @@ export function buildWorld({ noise } = {}) {
     rain.material.uniforms.uOn.value = clamp((real - 0.3) / 0.5) * (1 - up);
     rain.material.uniforms.uTime.value = sky.material.uniforms.uTime.value = time;
 
-    ground.forEach(({ g, lid: cover, top, edge }, i) => {
-      const r = spring(clamp((s + k.lead - i) / 2.4 + 0.5));
-      g.position.y = mix(-3.4, tiles[i].y, r);
-      g.visible = r > 0.01;
+    for (let i = 0; i < N; i++) {
+      const lift = mix(-3.4, tiles[i].y, spring(clamp((s + k.lead - i) / 2.4 + 0.5)));
       const c = i > GATE_AT ? k.cover * clamp(i - (s + 0.8)) * (1 - up) : 0;
-      cover.visible = c > 0.01;
-      cover.scale.setScalar(Math.max(0.001, c));
-      cover.rotation.z = (1 - c) * 1.2;
+      covers.uOpen.value[i] = c > 0.01 ? c : 0;
       // Reached tiles turn cyan; the one you stand on is yours. At the end
       // the power runs down the whole path.
       const here = clamp((0.58 - Math.abs(s - i)) * 7) * (1 - up);
       const been = ease(clamp(s + 0.9 - i)) * (1 - here);
       const on = ease(clamp(up * 2.6 - 0.9 - (i / lastTile) * 0.7));
-      edge.color.copy(tone.ahead).lerp(tone.behind, Math.max(been, on)).lerp(tone.here, here).multiplyScalar(1 + Math.max(been, here) * 0.7);
-      top.emissive.copy(tone.black).lerp(tone.lit, on * 0.95).multiplyScalar(1 + real * 0.25);
-    });
-
-    posts.forEach((m) => { m.scale.y = 1 - ease(clamp(up * 1.6)); m.visible = m.scale.y > 0.01; });
+      paint.copy(tone.ahead).lerp(tone.behind, Math.max(been, on)).lerp(tone.here, here).multiplyScalar(1 + Math.max(been, here) * 0.7);
+      glowing.uTile.value[i].set(paint.r, paint.g, paint.b, lift);
+      paint.copy(tone.black).lerp(tone.lit, on * 0.95).multiplyScalar(1 + real * 0.25);
+      move.uTile.value[i].set(paint.r, paint.g, paint.b, lift);
+      if (i === FLAG_AT) flag.position.y = lift;
+    }
+    lids.visible = k.cover > 0.01 && up < 0.99;
+    standing.uStand.value = 1 - ease(clamp(up * 1.6));
+    posts.forEach((m) => { m.visible = standing.uStand.value > 0.01; });
 
     playerAt(s, player);
     const sink = clamp(k.lead + 6) * (1 - k.hero);
