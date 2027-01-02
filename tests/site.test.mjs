@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildWorld, buildTiles } from '../src/site/scene/world.js';
+import { spend } from '../src/site/scene/index.js';
 import { buildGamepad, STOPS } from '../src/site/scene/gamepad.js';
 import { BEATS, BEAT_RANGES } from '../src/site/beats.js';
 import {
@@ -67,6 +68,12 @@ function check(name, cond, extra = '') {
   check('the controller turns real down the list', turns[0] < 0.05 && turns[100] === 1 && turns.every((v, i) => !i || (v >= turns[i - 1] && v - turns[i - 1] < 0.05)));
   check('Stealth turns the lights down', loud(4) < 0.5);
   pad.dispose();
+}
+// What a slow device gives up, and in which order.
+for (const small of [false, true]) {
+  const steps = spend(small, 2);
+  check(`${small ? 'phone' : 'desktop'}: every step down asks less`, steps.every((q, i) => !i || (q.ratio <= steps[i - 1].ratio && q.samples <= steps[i - 1].samples && q.mirror <= steps[i - 1].mirror)));
+  check(`${small ? 'phone' : 'desktop'}: glow and puddles outlast rain and shadows`, steps.every(q => (q.bloom && q.mirror) || (!q.rain && !q.shadows)) && steps.filter(q => q.bloom && q.mirror).length === steps.length - 1);
 }
 check('a caption for every stretch of the level', BEATS.length === BEAT_RANGES.length);
 check('captions come in order and never overlap', BEAT_RANGES.every(([a, b], i) => a < b && a >= 0 && a < 1 && (i === 0 || a >= BEAT_RANGES[i - 1][1])), JSON.stringify(BEAT_RANGES));

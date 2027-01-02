@@ -50,8 +50,6 @@ function startAt(gl, small) {
 }
 
 export default function createScene(canvas) {
-  const born = performance.now(); // temporary
-  if (globalThis.location?.search?.includes('cold')) { const P = WebGL2RenderingContext.prototype; const f = P.shaderSource; const salt = Math.random(); P.shaderSource = function (x, t) { return f.call(this, x, `${t}\n// ${salt}`); }; }
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.autoClear = false;
@@ -127,14 +125,15 @@ export default function createScene(canvas) {
   }
   set(q);
 
-  // If the device can't keep up, take a step down. It still turns real.
+  // If the device can't keep up, take a step down. It still turns real. The
+  // first steps only cost sharpness, so they come sooner than the rest.
   let slow = 0;
   let wait = 1.5; // seconds to settle in, at the start and after each step
   function pace(dt) {
     if (step === steps.length - 1 || dt > 0.09) return; // a hitch is not a pace
     wait -= dt;
     if (wait > 0) return;
-    slow = slow * 0.96 + (dt > 0.027 ? 0.04 : 0);
+    slow = slow * 0.96 + (dt > (step < 2 ? 0.0225 : 0.028) ? 0.04 : 0);
     if (slow < 0.6) return;
     slow = 0;
     wait = 1;
@@ -180,9 +179,8 @@ export default function createScene(canvas) {
    * kit: { rect, at, open } draws the controller instead (see gamepad.js).
    */
   function frame(dt, { p, rect, speed = 0, kit = null, real }) {
-    if (window.__gg.off) return;
     time += dt;
-    if (!window.__gg.hold) pace(dt);
+    pace(dt);
     pad.group.visible = !!kit;
     cart.group.visible = !kit;
     if (kit) {
@@ -237,12 +235,6 @@ export default function createScene(canvas) {
   const ready = Promise.all([renderer.compileAsync(world.scene, world.camera), renderer.compileAsync(over, lens)]);
   renderer.setRenderTarget(null);
 
-  window.__gg = { get step() { return step; }, steps, q, set, world, over, composer, mirror, renderer, bloom, off: false, bench(o, n = 24) { const gl = renderer.getContext(); const px = new Uint8Array(4); const go = () => { this.off = false; frame(0.001, o); this.off = true; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; for (let i = 0; i < 4; i++) go(); const t = performance.now(); for (let i = 0; i < n; i++) go(); return +((performance.now() - t) / n).toFixed(2); } };
-  ready.then(() => { window.__gg.readyAt = performance.now() - born; });
-  const first = [];
-  const real0 = composer.render.bind(composer);
-  composer.render = () => { const t = performance.now(); if (!first.length) first.push(['start', Math.round(t - born)]); real0(); const d = performance.now() - t; if (d > 40 && first.length < 40) first.push([Math.round(t - born), Math.round(d)]); };
-  window.__gg.first = first;
   return {
     ready,
     frame,
