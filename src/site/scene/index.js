@@ -50,6 +50,8 @@ function startAt(gl, small) {
 }
 
 export default function createScene(canvas) {
+  const born = performance.now(); // temporary
+  if (globalThis.location?.search?.includes('cold')) { const P = WebGL2RenderingContext.prototype; const f = P.shaderSource; const salt = Math.random(); P.shaderSource = function (x, t) { return f.call(this, x, `${t}\n// ${salt}`); }; }
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.autoClear = false;
@@ -236,6 +238,11 @@ export default function createScene(canvas) {
   renderer.setRenderTarget(null);
 
   window.__gg = { get step() { return step; }, steps, q, set, world, over, composer, mirror, renderer, bloom, off: false, bench(o, n = 24) { const gl = renderer.getContext(); const px = new Uint8Array(4); const go = () => { this.off = false; frame(0.001, o); this.off = true; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; for (let i = 0; i < 4; i++) go(); const t = performance.now(); for (let i = 0; i < n; i++) go(); return +((performance.now() - t) / n).toFixed(2); } };
+  ready.then(() => { window.__gg.readyAt = performance.now() - born; });
+  const first = [];
+  const real0 = composer.render.bind(composer);
+  composer.render = () => { const t = performance.now(); if (!first.length) first.push(['start', Math.round(t - born)]); real0(); const d = performance.now() - t; if (d > 40 && first.length < 40) first.push([Math.round(t - born), Math.round(d)]); };
+  window.__gg.first = first;
   return {
     ready,
     frame,
