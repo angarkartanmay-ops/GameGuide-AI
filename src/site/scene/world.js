@@ -611,7 +611,8 @@ export function buildWorld({ noise } = {}) {
   const lastTile = tiles.length - 1;
   const tone = { ahead: new Color(COLORS.violet), behind: new Color(COLORS.cyan), here: new Color(COLORS.gem), lit: new Color('#b9f6ff'), black: new Color('#000000') };
 
-  let weather = true;
+  let raining = true;
+  let shaded = true;
   /** Where the diamond stands at tile position s, hopping between tiles. */
   function playerAt(s, target) {
     const i = Math.floor(clamp(s, 0, lastTile));
@@ -636,8 +637,8 @@ export function buildWorld({ noise } = {}) {
     air.intensity = mix(1.5, 0.3, real);
     moon.intensity = mix(1.5, 1.7, real);
     city.intensity = mix(1.1, 1.9, real);
-    moon.shadow.intensity = weather ? real : 0;
-    rain.visible = weather && real > 0.3 && up < 0.95;
+    moon.shadow.intensity = shaded ? real : 0;
+    rain.visible = raining && real > 0.3 && up < 0.95;
     rain.material.uniforms.uOn.value = clamp((real - 0.3) / 0.5) * (1 - up);
     rain.material.uniforms.uTime.value = sky.material.uniforms.uTime.value = time;
 
@@ -803,7 +804,7 @@ export function buildWorld({ noise } = {}) {
 
   return {
     scene, camera, update, dispose, tiles, gem, dial, street: floor,
-    /** Give up the rain and the shadows, for a device that needs the time. */
-    lighten() { weather = false; moon.shadow.autoUpdate = false; },
+    /** Rain and shadows, on or off. */
+    weather(rain, shadows) { raining = rain; shaded = shadows; moon.castShadow = shadows; },
   };
 }

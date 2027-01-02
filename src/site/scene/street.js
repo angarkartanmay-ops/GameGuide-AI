@@ -141,6 +141,7 @@ export function makeMirror(street, size) {
       renderer.setRenderTarget(was);
       street.visible = true;
     },
+    resize(n) { target.setSize(n, n); },
     dispose() { target.dispose(); },
   };
 }

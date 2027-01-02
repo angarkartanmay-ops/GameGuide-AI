@@ -24,11 +24,12 @@ import { buildGamepad } from './gamepad.js';
 const FOV = 26;
 
 export default function createScene(canvas) {
-  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.autoClear = false;
 
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = PCFShadowMap;
 
   const small = window.innerWidth < 768;
@@ -37,8 +38,13 @@ export default function createScene(canvas) {
   const cart = buildCartridge({ noise });
   const pad = buildGamepad({ noise });
   const env = makeEnvironment(renderer, COLORS);
-  const mirror = makeMirror(world.street, small ? 320 : 640);
-  let wet = 1; // how much the street reflects; slow devices lose it first
+  // How much to spend on a frame. Most devices settle on the first two or three.
+  // ratio: pixels drawn per page pixel. samples: smoothing of edges. bloom: how
+  // coarse the glow is, 0 for none. mirror: height of the puddles' picture, 0
+  // for none. every: how many frames that picture and the shadows last.
+  const q = { ratio: Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2), samples: 4, bloom: 1, mirror: small ? 320 : 640, every: 1, rain: true, shadows: true };
+  const mirror = makeMirror(world.street, q.mirror);
+  let wet = 1; // how much the street reflects
   let dry = 1;
   let turn = 0;
   world.scene.environment = env.texture;
@@ -62,18 +68,16 @@ export default function createScene(canvas) {
     warm.intensity = mix(3.4, 4, real) * (1 - hush * 0.95);
   };
 
-  const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
+  const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: q.samples }));
   const worldPass = new RenderPass(world.scene, world.camera);
   const overPass = new RenderPass(over, lens);
   const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.46, 0.5, 1);
   const camera = new ShaderPass(LENS);
   for (const pass of [worldPass, overPass, bloom, camera]) composer.addPass(pass);
-  let glow = true;
   const night = new Color(COLORS.void);
 
   let w = 0;
   let h = 0;
-  let ratio = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2);
   let time = 0;
   // The cartridge's own motion: a spring that settles facing you, pushed by
   // a drag, the pointer and the scroll.
@@ -85,10 +89,11 @@ export default function createScene(canvas) {
   function resize() {
     w = canvas.clientWidth;
     h = canvas.clientHeight;
-    renderer.setPixelRatio(ratio);
+    renderer.setPixelRatio(q.ratio);
     renderer.setSize(w, h, false);
-    composer.setPixelRatio(ratio);
+    composer.setPixelRatio(q.ratio);
     composer.setSize(w, h);
+    if (q.bloom) bloom.setSize(w * q.ratio / q.bloom, h * q.ratio / q.bloom);
     lens.aspect = w / h;
     lens.position.z = h / 2 / Math.tan((FOV * Math.PI) / 360);
     lens.updateProjectionMatrix();
@@ -105,7 +110,16 @@ export default function createScene(canvas) {
     if (slow < 0.5) return;
     slow = 0;
     seen = 0;
-    if (ratio > 1.25) { ratio = Math.max(1.25, ratio - 0.5); resize(); } else if (wet) { wet = 0; world.lighten(); } else if (ratio > 1) { ratio = 1; resize(); } else glow = false;
+  }
+  function set(next) {
+    const was = { ...q };
+    Object.assign(q, next);
+    wet = q.mirror ? 1 : 0;
+    if (q.mirror && q.mirror !== was.mirror) mirror.resize(q.mirror);
+    bloom.enabled = !!q.bloom;
+    world.weather(q.rain, q.shadows);
+    if (q.samples !== was.samples) for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = q.samples; t.dispose(); }
+    resize();
   }
 
   /** Draw the level, the things in front of it, or both. */
@@ -117,21 +131,16 @@ export default function createScene(canvas) {
     dry += (wet - dry) * 0.06; // fades out, never snaps
     const shine = dry < 0.02 ? 0 : dry;
     world.street.material.uniforms.uMirrorOn.value = shine;
-    // A phone draws the puddles every other frame; they keep their place between.
-    if (back && shine && real > 0.02 && (!small || ++turn % 2)) mirror.draw(renderer, world.scene, world.camera);
-    if (glow) {
-      worldPass.enabled = back;
-      overPass.enabled = front;
-      overPass.clear = !back;
-      overPass.clearDepth = back;
-      composer.render();
-      return;
-    }
-    renderer.clear();
-    if (back) renderer.render(world.scene, world.camera);
-    if (!front) return;
-    renderer.clearDepth();
-    renderer.render(over, lens);
+    // The puddles can skip a frame and still keep their place: each picture
+    // comes with where it was taken from.
+    turn++;
+    renderer.shadowMap.needsUpdate = turn % q.every === q.every - 1;
+    if (back && shine && real > 0.02 && turn % q.every === 0) mirror.draw(renderer, world.scene, world.camera);
+    worldPass.enabled = back;
+    overPass.enabled = front;
+    overPass.clear = !back;
+    overPass.clearDepth = back;
+    composer.render();
   }
 
   /**
@@ -141,8 +150,8 @@ export default function createScene(canvas) {
    * kit: { rect, at, open } draws the controller instead (see gamepad.js).
    */
   function frame(dt, { p, rect, speed = 0, kit = null, real }) {
+    if (window.__gg.off) return;
     time += dt;
-    pace(dt);
     pad.group.visible = !!kit;
     cart.group.visible = !kit;
     if (kit) {
@@ -197,6 +206,7 @@ export default function createScene(canvas) {
   const ready = Promise.all([renderer.compileAsync(world.scene, world.camera), renderer.compileAsync(over, lens)]);
   renderer.setRenderTarget(null);
 
+  window.__gg = { q, set, world, over, composer, mirror, renderer, bloom, off: false, bench(o, n = 24) { const gl = renderer.getContext(); const px = new Uint8Array(4); const go = () => { this.off = false; frame(0.001, o); this.off = true; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; for (let i = 0; i < 4; i++) go(); const t = performance.now(); for (let i = 0; i < n; i++) go(); return +((performance.now() - t) / n).toFixed(2); } };
   return {
     ready,
     frame,
